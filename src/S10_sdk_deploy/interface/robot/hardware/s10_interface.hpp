@@ -1,0 +1,105 @@
+#pragma once
+
+#include "robot_interface.h"
+#include "dds_interface.hpp"
+
+class S10Interface : public DdsInterface {
+protected:
+    void ResetPositionOffset() {
+        memset(data_updated_, 0, dof_num_ * sizeof(bool));
+        this->SetJointCommand(MatXf::Zero(dof_num_, 5));
+
+        VecXf last_joint_pos = this->GetJointPosition();
+        VecXf current_joint_pos = this->GetJointPosition();
+        int cnt = 0;
+        while (!IsDataUpdatedFinished()) {
+            ++cnt;
+            usleep(1000);
+
+            s10::spin_some(this->get_node());
+            current_joint_pos = this->GetJointPosition();
+            for (int i = 0; i < dof_num_; ++i) {
+                if (!data_updated_[i] && current_joint_pos(i) != last_joint_pos(i) &&
+                    !s10::numeric::is_nan(current_joint_pos(i))) {
+                    data_updated_[i] = true;
+                    s10::cout << "joint " << i << " data updated at " << cnt << " cnt!" << s10::endl;
+                }
+            }
+            last_joint_pos = current_joint_pos;
+
+            if (cnt > 10000) {
+                for (int i = 0; i < dof_num_; ++i) {
+                    s10::cout << i << " :" << data_updated_[i] << s10::endl;
+                }
+                s10::cout << "joint data update is not finished\n";
+            }
+        }
+        for (int i = 1; i < dof_num_; i += 4) {
+            if (current_joint_pos(i) < -140. / 180. * s10::numeric::pi) {
+                pos_offset_[i] = pos_offset_[i] + 360.;
+                s10::cout << "joint " << i << " offset is changed to " << pos_offset_[i] << "\n";
+            } else if (current_joint_pos(i) > 140. / 180. * s10::numeric::pi) {
+                pos_offset_[i] = pos_offset_[i] - 360.;
+                s10::cout << "joint " << i << " offset is changed to " << pos_offset_[i] << "\n";
+            }
+        }
+        for (int i = 2; i < dof_num_; i += 4) {
+            if (current_joint_pos(i) < -164. / 180. * s10::numeric::pi) {
+                pos_offset_[i] = pos_offset_[i] + 360.;
+                s10::cout << "joint " << i << " offset is changed to " << pos_offset_[i] << "\n";
+            } else if (current_joint_pos(i) > 164. / 180. * s10::numeric::pi) {
+                pos_offset_[i] = pos_offset_[i] - 360.;
+                s10::cout << "joint " << i << " offset is changed to " << pos_offset_[i] << "\n";
+            }
+        }
+        for (int i = 0; i < dof_num_; ++i) {
+            joint_config_[i].dir = joint_dir_[i];
+            joint_config_[i].offset = Deg2Rad(pos_offset_[i]);
+        }
+    }
+
+public:
+    S10Interface(const std::string &robot_name) : DdsInterface(robot_name, 16) {
+        battery_data_.resize(2 * BATTERY_DATA_SIZE);
+
+        float init_pos_offset[16] = 
+                            {-35, -145, 156, 0.,
+                             35, -145, 156, 0,
+                             -35, 145, -156, 0,
+                             35, 145, -156, 0};
+        float joint_dir[16] = {1, 1, -1, 1, 
+                               1, -1, 1, -1,
+                               -1, 1, -1, 1.,
+                               -1, -1, 1, -1};
+        for (int i = 0; i < dof_num_; ++i) {
+            pos_offset_[i] = init_pos_offset[i];
+            joint_dir_[i] = joint_dir[i];
+            data_updated_[i] = false;
+            joint_config_[i].dir = joint_dir_[i];
+            joint_config_[i].offset = Deg2Rad(pos_offset_[i]);
+        }
+    }
+
+    ~S10Interface() override;
+
+    virtual void Start() {
+        time_stamp_ = GetTimestampMs();
+        ResetPositionOffset();
+    }
+
+    virtual void Stop() {
+    }
+
+    /**
+     * Sends joint commands to the robot.
+     * Input matrix layout: [dof × 5] → [kp, pos, kd, vel, torque_ff]
+     * 
+     * ⚠ Torque values (column 4) are protected by low-level hardware torque limits
+     *    → commands exceeding limits are saturated at the firmware/hardware level
+     * 
+     * Joints with index % 4 == 3 have kp forced to 0 (velocity/torque mode)
+     */
+    virtual void SetJointCommand(JointMatrix input);
+
+};
+

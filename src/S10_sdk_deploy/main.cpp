@@ -1,0 +1,30 @@
+#include "quadruped_wheel/qw_state_machine.hpp"
+
+#ifdef USE_SIMULATION
+    #define BACKWARD_HAS_DW 1
+    #include "backward.hpp"
+    namespace backward{
+        backward::SignalHandling sh;
+    }
+#endif
+
+using namespace types;
+MotionStateFeedback StateBase::msfb_ = MotionStateFeedback();
+
+int main(){
+    s10::cout << "State Machine Start Running" << s10::endl;
+    s10::init();
+    //KeyBoard control
+    std::shared_ptr<StateMachineBase> fsm = std::make_shared<qw::QwStateMachine>(RobotName::S10, RemoteCommandType::kKeyBoard);
+    //Gamepad control (UDP)
+    // std::shared_ptr<StateMachineBase> fsm = std::make_shared<qw::QwStateMachine>(RobotName::S10, RemoteCommandType::kGamepad);
+    //DDS control (ROS 2 topic)
+    // std::shared_ptr<StateMachineBase> fsm = std::make_shared<qw::QwStateMachine>(RobotName::S10, RemoteCommandType::kDDS);
+    
+    fsm->Start();
+    fsm->Run();
+    fsm->Stop();
+
+    s10::shutdown();
+    return 0;
+}

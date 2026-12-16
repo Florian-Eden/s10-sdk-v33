@@ -1,0 +1,37 @@
+"""Use the installed generator and templates, with a checked fast path for local IDLs."""
+from pathlib import Path
+import runpy
+import sys
+from tempfile import TemporaryDirectory
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, r"""@_s10_scripts@""")
+from rosgen import adapt, d
+from rosidl_parser import parser
+import rosidl_cmake
+
+src = Path(r"""@CMAKE_CURRENT_SOURCE_DIR@""")
+idl = Path(r"""@CMAKE_CURRENT_BINARY_DIR@""") / 'rosidl_adapter' / 'drdds'
+parse_original = parser.parse_idl_file
+
+
+def parse(locator):
+    path = locator.get_absolute_path()
+    if path.parent.parent == idl and path.parent.name in ('msg', 'srv'):
+        rel = path.relative_to(idl).with_suffix('.' + path.parent.name)
+        if (src / rel).is_file():
+            # Recreate the adapter input in this process. A hand-edited IDL,
+            # an unsupported field, or a different template uses the ROS parser.
+            try:
+                candidate, tree = adapt(src, rel, scratch, True)
+                if candidate.read_bytes() == path.read_bytes():
+                    return d.IdlFile(locator, tree)
+            except ValueError:
+                pass
+    return parse_original(locator)
+
+
+with TemporaryDirectory() as tmp:
+    scratch = Path(tmp)
+    rosidl_cmake.parse_idl_file = parser.parse_idl_file = parse
+    runpy.run_path(r"""@_s10_generator@""", run_name='__main__')

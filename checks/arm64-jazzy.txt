@@ -1,0 +1,43 @@
+S10 SDK v33, ROS 2 Jazzy on ARM64, build verification only
+Ubuntu 24.04 ROS base, CMake 3.28.3, aarch64-linux-gnu-g++ 11.4, Release
+AArch64 cross compilation, four parallel jobs. No RK3588 benchmark.
+ROS base arm64 manifest sha256:4e87b8d41933cc8a93ab3a4f5dced9b787d66121d1faebc01c0781974d86441f
+ROS base amd64 manifest sha256:05f6c5c063d2ad54082a1871d384fbbd6156b22bde6ee83782c29d112d5558cb
+
+Clean build
+Objects 252 hash 90e38685182d37c8e678d307e45c0e61360b1f2884fad8864c251a47de9741be
+kp [80.0, 80.0, 80.0, 0.0]
+kd [2.0, 2.0, 2.0, 0.8]
+PASS AArch64 ELF, ARM ONNX Runtime, 20 messages, 1 service, installed kp/kd
+rl_deploy SHA-256 90e38685182d37c8e678d307e45c0e61360b1f2884fad8864c251a47de9741be
+PASS AArch64 loader --list 50 resolved dependencies
+
+Unrebuilt binary after changing only s10_gains.def (expected rejection)
+FAIL kp mismatch
+
+Incremental build
+[ 97%] Building CXX object CMakeFiles/rl_deploy.dir/run_policy/s10_gains.cpp.o
+[100%] Linking CXX executable rl_deploy
+-- Installing: /ws/install/lib/s10_sdk_deploy/rl_deploy
+Objects 252 hash cd85d918c6f35e840d7e48c297edd72d8d99cd7226092de7e5b61fce0fccfb89
+Objects changed ['build/s10_sdk_deploy/CMakeFiles/rl_deploy.dir/run_policy/s10_gains.cpp.o']
+kp [81.0, 82.0, 83.0, 0.0]
+kd [2.1, 2.2, 2.3, 0.9]
+PASS AArch64 ELF, ARM ONNX Runtime, 20 messages, 1 service, installed kp/kd
+rl_deploy SHA-256 cd85d918c6f35e840d7e48c297edd72d8d99cd7226092de7e5b61fce0fccfb89
+PASS AArch64 loader --list 50 resolved dependencies
+
+QEMU AArch64 GCC 13.3 syntax check of the SDK using Jazzy-generated headers
+Native GCC 13 ARM64 C++ syntax checks 39 of 39
+
+QEMU AArch64 loader --list (selected entries, addresses removed)
+	librclcpp.so => /opt/ros/jazzy/lib/librclcpp.so
+	libdrdds__rosidl_typesupport_cpp.so => /ws/install/lib/libdrdds__rosidl_typesupport_cpp.so
+	libonnxruntime.so.1 => /ws/src/S10_sdk_deploy/third_party/onnxruntime/arm/lib/libonnxruntime.so.1
+
+QEMU AArch64 Python verification of the first (16-job) cross build after editing gains
+aarch64
+kp [81.0, 82.0, 83.0, 0.0]
+kd [2.1, 2.2, 2.3, 0.9]
+PASS AArch64 ELF, ARM ONNX Runtime, 20 messages, 1 service, installed kp/kd
+rl_deploy SHA-256 cd85d918c6f35e840d7e48c297edd72d8d99cd7226092de7e5b61fce0fccfb89
