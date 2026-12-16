@@ -35,8 +35,10 @@ def read_gains(data):
         kind, _, offset, addr, _, size = struct.unpack_from('<IIQQQQ', data, phoff + i * phsize)
         if kind == 1:
             segments.append((addr, addr + size, offset))
-    lines = subprocess.check_output(['readelf', '--wide', '--syms', '--demangle', EXE],
-                                    env=dict(os.environ, LC_ALL='C'), text=True)
+    # Ubuntu 20.04 (Foxy) ships readelf 2.34 without --demangle.
+    env = dict(os.environ, LC_ALL='C')
+    symbols = subprocess.check_output(['readelf', '--wide', '--syms', EXE], env=env)
+    lines = subprocess.check_output(['c++filt'], input=symbols, env=env).decode('utf-8')
     values = {}
     for line in lines.splitlines():
         fields = line.split()

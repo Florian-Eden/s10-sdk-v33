@@ -4,6 +4,8 @@
 
 ## RK3588 板端快速开始
 
+ARM64 Ubuntu 20.04 + ROS 2 Foxy 用户可直接使用 [Foxy 构建命令](RK3588.md#ubuntu-2004-和-ros-2-foxy)。该组合已在 QEMU ARM64 环境中通过全量构建、真实改参增量和离线策略验证，见[核验记录](checks/arm64-foxy.txt)。
+
 在已安装 ROS 2 Jazzy 和编译依赖的 ARM64 Ubuntu 24.04 上打开新终端。
 
 ```bash
@@ -14,7 +16,7 @@ JOBS=4 bash tools/build_rk3588.sh
 python3 -B tools/verify_rk3588.py
 ```
 
-[RK3588 编译说明](RK3588.md) 给出依赖、完整 colcon 命令、Foxy 环境说明、真实改参增量步骤和验证方法。构建选项为 `-DBUILD_PLATFORM=arm -DCMAKE_BUILD_TYPE=Release`，输出为 `install/lib/s10_sdk_deploy/rl_deploy`。校验脚本只读取文件，不启动程序。
+[RK3588 编译说明](RK3588.md) 给出依赖、完整 colcon 命令、真实改参增量步骤和验证方法。构建选项为 `-DBUILD_PLATFORM=arm -DCMAKE_BUILD_TYPE=Release`，输出为 `install/lib/s10_sdk_deploy/rl_deploy`。校验脚本只读取文件，不启动程序。
 
 ## 源码和实验记录
 
