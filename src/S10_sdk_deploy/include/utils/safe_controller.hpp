@@ -28,11 +28,6 @@
  */
 
 #pragma once
-#include <sys/timerfd.h>
-#include <sys/epoll.h>
-#include <thread>
-#include <atomic>
-#include <array>
 
 #include "robot_interface.h"
 #include "user_command_interface.h"
@@ -79,7 +74,7 @@ private:
     bool cmd_check_flag_ = true;
 
     types::UserCommand *usr_cmd_;
-    std::atomic<bool> start_thread_flag_{false};
+    bool start_thread_flag_ = false;
 
     double driver_error_ts_;
     double joint_data_error_ts_;
@@ -87,9 +82,7 @@ private:
 
     RobotErrorState robot_error_state_;
     uint32_t last_error_code_;
-    // Every possible uint8_t driver id, in the same order as the map.
-    std::array<uint16_t, 256> driver_errors_{};
-    std::array<bool, 256> has_error_{};
+    std::map<uint8_t, uint16_t> error_driver_map_;
     uint32_t joint_update_state_;
 
 
@@ -111,12 +104,12 @@ private:
             imu_check_time_ = current_time_;
         }
         if (current_time_ - imu_check_time_ == 0.2) {
-            s10::cout << "========== imu lag warning ========>> "
-                      << current_time_ - imu_check_time_ << s10::endl;
+            std::cout << "========== imu lag warning ========>> "
+                      << current_time_ - imu_check_time_ << std::endl;
         }
 
         for (int i = 0; i < 3; ++i) {
-            if (s10::numeric::is_nan(rpy(i)) || s10::numeric::is_nan(acc(i)) || s10::numeric::is_nan(omg(i))) {
+            if (std::isnan(rpy(i)) || std::isnan(acc(i)) || std::isnan(omg(i))) {
                 res = false;
                 robot_error_state_.imu_num_error = 1;
             }
@@ -150,7 +143,7 @@ private:
         robot_error_state_.joint_num_error = 0;
         joint_update_state_ = 0;
         for (int i = 0; i < joint_pos.size(); ++i) {
-            if (s10::numeric::is_nan(joint_pos(i)) || s10::numeric::is_nan(joint_vel(i)) || s10::numeric::is_nan(joint_tau(i))) {
+            if (std::isnan(joint_pos(i)) || std::isnan(joint_vel(i)) || std::isnan(joint_tau(i))) {
                 robot_error_state_.joint_num_error = 1;
                 res = false;
             }
@@ -171,8 +164,8 @@ private:
         last_joint_vel_ = joint_vel;
         last_joint_tau_ = joint_tau;
         if (run_cnt_ % 5000 == 0) {
-            s10::cout << "joint_pos: " << joint_pos.transpose() << s10::endl;
-            s10::cout << "joint_vel: " << joint_vel.transpose() << s10::endl;
+            std::cout << "joint_pos: " << joint_pos.transpose() << std::endl;
+            std::cout << "joint_vel: " << joint_vel.transpose() << std::endl;
         }
         return res;
     }
@@ -183,14 +176,13 @@ private:
         robot_error_state_.driver_error = 0;
         for (int i = 0; i < status_word.size(); ++i) {
             if (status_word[i] != 1) {
-                driver_errors_[uint8_t(i)] = status_word[i];
-                has_error_[uint8_t(i)] = true;
+                error_driver_map_[uint8_t(i)] = status_word[i];
                 robot_error_state_.driver_error = 1;
                 res = false;
             }
         }
         if (robot_error_state_.driver_error == 0) {
-            has_error_.fill(false);
+            error_driver_map_.clear();
         }
         return res;
     }
@@ -203,9 +195,9 @@ private:
         max_temp_ = max_temp;
         max_temp_idx_ = max_idx;
         if (run_cnt_ % 5000 == 0) {
-            s10::cout << "Motor Temperture: " << m_t.transpose() << s10::endl;
-            s10::cout << "Max&Min:          " << max_idx << " : " << max_temp << "  |  " << min_idx << " : " << min_temp
-                      << s10::endl;
+            std::cout << "Motor Temperture: " << m_t.transpose() << std::endl;
+            std::cout << "Max&Min:          " << max_idx << " : " << max_temp << "  |  " << min_idx << " : " << min_temp
+                      << std::endl;
         }
         if (max_temp > 100) {
             robot_error_state_.motor_heat_warn = 1;
@@ -249,61 +241,60 @@ private:
 
 
     void PrintRobotErrorState() {
-        s10::cout << "Error occurred!" << s10::endl;
+        std::cout << "Error occurred!" << std::endl;
 
         if (robot_error_state_.imu_num_error) {
-            s10::cout << "IMU number error: invalid IMU data count | "
+            std::cout << "IMU number error: invalid IMU data count | "
                     << ri_ptr_->GetImuRpy().transpose() << " | "
                     << ri_ptr_->GetImuAcc().transpose() << " | "
-                    << ri_ptr_->GetImuOmega().transpose() << s10::endl;
+                    << ri_ptr_->GetImuOmega().transpose() << std::endl;
         }
 
         if (robot_error_state_.imu_update_overtime) {
-            s10::cout << "IMU update overtime: no IMU data received since timestamp " << last_imu_ts_ << s10::endl;
+            std::cout << "IMU update overtime: no IMU data received since timestamp " << last_imu_ts_ << std::endl;
         }
 
         if (robot_error_state_.command_heartbeat_overtime) {
-            s10::cout << "Heartbeat overtime: lost communication with controller (no heartbeat signal received)" << s10::endl;
+            std::cout << "Heartbeat overtime: lost communication with controller (no heartbeat signal received)" << std::endl;
         }
 
         if (robot_error_state_.driver_error) {
-            s10::cout << "Driver error: motor driver reported fault(s):" << s10::endl;
-            for (size_t id = 0; id < has_error_.size(); ++id) {
-                if (!has_error_[id]) continue;
-                s10::cout << "  Driver " << int(id) << ": error code 0x" << s10::hex << s10::uppercase << int(driver_errors_[id]) << s10::dec << s10::endl;
+            std::cout << "Driver error: motor driver reported fault(s):" << std::endl;
+            for (const auto &pair : error_driver_map_) {
+                std::cout << "  Driver " << int(pair.first) << ": error code 0x" << std::hex << std::uppercase << int(pair.second) << std::dec << std::endl;
             }
         }
 
         if (robot_error_state_.motor_heat_warn) {
-            s10::cout << "Motor overheat warning: motor " << max_temp_idx_ << " reached " << max_temp_ << "°C" << s10::endl;
+            std::cout << "Motor overheat warning: motor " << max_temp_idx_ << " reached " << max_temp_ << "°C" << std::endl;
         }
 
         if (robot_error_state_.joint_num_error) {
-            s10::cout << "Joint number error: mismatched joint count | pos: "
+            std::cout << "Joint number error: mismatched joint count | pos: "
                     << ri_ptr_->GetJointPosition().transpose() << " | vel: "
                     << ri_ptr_->GetJointVelocity().transpose() << " | tau: "
-                    << ri_ptr_->GetJointTorque().transpose() << s10::endl;
+                    << ri_ptr_->GetJointTorque().transpose() << std::endl;
         }
 
         if (robot_error_state_.joint_update_error) {
-            s10::cout << "Joint update error: no joint data update (current_time 0x" << s10::hex << current_time_
-                    << " vs last_check 0x" << ri_check_time_ << ")" << s10::dec << s10::endl;
+            std::cout << "Joint update error: no joint data update (current_time 0x" << std::hex << current_time_
+                    << " vs last_check 0x" << ri_check_time_ << ")" << std::dec << std::endl;
         }
 
         if (robot_error_state_.battery_low_warn) {
-            s10::cout << "Battery low warning: battery voltage/level critically low" << s10::endl;
+            std::cout << "Battery low warning: battery voltage/level critically low" << std::endl;
         }
 
         if (robot_error_state_.battery_heat_warn) {
-            s10::cout << "Battery overheat warning: battery temperature too high" << s10::endl;
+            std::cout << "Battery overheat warning: battery temperature too high" << std::endl;
         }
 
         if (robot_error_state_.cpu_heat_warn) {
-            s10::cout << "CPU overheat warning: CPU temperature exceeds safe limit" << s10::endl;
+            std::cout << "CPU overheat warning: CPU temperature exceeds safe limit" << std::endl;
         }
 
         if (robot_error_state_.cpu_freq_warn) {
-            s10::cout << "CPU frequency warning: CPU throttling due to thermal or power limits" << s10::endl;
+            std::cout << "CPU frequency warning: CPU throttling due to thermal or power limits" << std::endl;
         }
     }
 
@@ -311,7 +302,7 @@ public:
     SafeController(RobotType robot_type, const std::string &path) : robot_type_(robot_type) {
         robot_error_state_.error_code = 0;
         last_error_code_ = 0;
-        has_error_.fill(false);
+        error_driver_map_.clear();
     }
 
     ~SafeController() {
@@ -329,10 +320,78 @@ public:
 
     void Start() {
         start_thread_flag_ = true;
-        judge_thread_ = std::thread(&SafeController::Run, this);
+        judge_thread_ = std::thread(std::bind(&SafeController::Run, this));
     }
 
-    void Run();
+    void Run() {
+        int tfd;    //定时器描述符
+        int efd;    //epoll描述符
+        int fds;
+        uint64_t value;
+        struct epoll_event ev, *evptr;
+        struct itimerspec time_intv; //用来存储时间
+
+        tfd = timerfd_create(CLOCK_MONOTONIC, 0);   //创建定时器
+        if (tfd == -1) return;
+
+        time_intv.it_value.tv_sec = 1.;
+        time_intv.it_value.tv_nsec = 1000 * 1000;
+        time_intv.it_interval.tv_sec = 0;
+        time_intv.it_interval.tv_nsec = time_intv.it_value.tv_nsec;
+
+        timerfd_settime(tfd, 0, &time_intv, NULL);  //启动定时器
+
+        efd = epoll_create1(0); //创建epoll实例
+        if (efd == -1) close(tfd);
+
+        evptr = (struct epoll_event *) calloc(1, sizeof(struct epoll_event));
+        if (evptr == NULL) {
+            close(tfd);
+            close(efd);
+        }
+
+        ev.data.fd = tfd;
+        ev.events = EPOLLIN;    //监听定时器读事件，当定时器超时时，定时器描述符可读。
+        epoll_ctl(efd, EPOLL_CTL_ADD, tfd, &ev); //添加到epoll监听队列中
+        while (start_thread_flag_) {
+            fds = epoll_wait(efd, evptr, 1, -1);    //阻塞监听，直到有事件发生
+            if (evptr[0].events & EPOLLIN) {
+                int ret = read(evptr->data.fd, &value, sizeof(uint64_t));
+                if (ret == -1) {
+                    continue;
+                } else {
+                }
+            }
+            run_cnt_++;
+            current_time_ = GetTimestampMs() / 1000;
+            if (!IsDriverStatusNormal()) {
+                usr_cmd_->safe_control_mode = 2; 
+                driver_error_ts_ = current_time_;
+                std::cout << "Driver status error!" << std::endl;
+            }
+            if (!IsJointDataNormal()) {
+                usr_cmd_->safe_control_mode = 3;
+                joint_data_error_ts_ = current_time_;
+                std::cout << "Joint data error!" << std::endl;
+            }
+            if (run_cnt_ % 1000 == 0 && !IsMotorTempertureNormal()) {
+                usr_cmd_->safe_control_mode = 2;
+                std::cout << "Motor temperture error!" << std::endl;
+            }
+            if (!IsImuDataNormal()) {
+                std::cout << "IMU error!" << std::endl;
+                usr_cmd_->safe_control_mode = 2;
+            }
+            if (last_error_code_ != robot_error_state_.error_code) {
+                if (robot_error_state_.error_code != 0) {
+                    std::cout << "========== error_code ========>> " << 
+                               std::hex  << robot_error_state_.error_code << std::endl;
+                    PrintRobotErrorState();
+                }
+                last_error_code_ = robot_error_state_.error_code;
+            }
+        }
+    }
 
     void Stop() {
         start_thread_flag_ = false;

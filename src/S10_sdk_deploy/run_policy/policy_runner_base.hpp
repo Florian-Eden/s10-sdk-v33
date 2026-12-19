@@ -10,10 +10,10 @@
  */
 
 #pragma once
-#include <memory>
 
 #include "common_types.h"
 #include "basic_function.hpp"
+#include "onnxruntime_cxx_api.h"
 
 using namespace types;
 
@@ -56,4 +56,3 @@ public:
     Vec3f vel_delta_const_, cmd_vel_input_;
 };
 
-std::shared_ptr<PolicyRunnerBase> make_s10_policy(const std::string& model_path);

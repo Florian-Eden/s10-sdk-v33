@@ -1,0 +1,12 @@
+PASS app up81 default ramp 146 steady 12 inputs 1679 frames 999
+PASS app up81 changed ramp 144 steady 12 inputs 1656 frames 939
+PASS app wideprev1 default ramp 146 steady 12 inputs 1762 frames 1001
+PASS app wideprev1 changed ramp 144 steady 12 inputs 1677 frames 1000
+PASS app widefast1 default ramp 146 steady 12 inputs 1634 frames 962
+PASS app widefast1 changed ramp 144 steady 12 inputs 1687 frames 979
+PASS app widefast2 default ramp 146 steady 12 inputs 1708 frames 1000
+PASS app widefast2 changed ramp 144 steady 12 inputs 1688 frames 999
+PASS app wideprev2 default ramp 146 steady 12 inputs 1701 frames 1001
+PASS app wideprev2 changed ramp 144 steady 12 inputs 1692 frames 1001
+PASS app up82 default ramp 146 steady 12 inputs 1709 frames 1000
+PASS app up82 changed ramp 144 steady 12 inputs 1688 frames 999

@@ -40,11 +40,11 @@ private:
         float l1 = cp_ptr_->thigh_len_;
         float l2 = cp_ptr_->shank_len_;
         float default_pos = (cp_ptr_->fl_joint_lower_(1)+cp_ptr_->fl_joint_upper_(1)) / 2.;
-        if(s10::numeric::fabs(h) >= l1 + l2) {
-            s10::cerr << "error height input" << s10::endl;
+        if(fabs(h) >= l1 + l2) {
+            std::cerr << "error height input" << std::endl;
             return 0;
         }
-        float theta = -s10::numeric::acos((l1*l1+h*h-l2*l2)/(2.*h*l1));
+        float theta = -acos((l1*l1+h*h-l2*l2)/(2.*h*l1));
         LimitNumber(theta, cp_ptr_->fl_joint_lower_(1), cp_ptr_->fl_joint_upper_(1));
         return theta;
     }
@@ -53,18 +53,18 @@ private:
         float l1 = cp_ptr_->thigh_len_;
         float l2 = cp_ptr_->shank_len_;
         float default_pos = (cp_ptr_->fl_joint_lower_(2)+cp_ptr_->fl_joint_upper_(2)) / 2.;
-        if(s10::numeric::fabs(h) >= l1 + l2) {
-            s10::cerr << "error height input" << s10::endl;
+        if(fabs(h) >= l1 + l2) {
+            std::cerr << "error height input" << std::endl;
             return 0;
         }
-        float theta = s10::numeric::pi-s10::numeric::acos((l1*l1+l2*l2-h*h)/(2*l1*l2));
+        float theta = M_PI-acos((l1*l1+l2*l2-h*h)/(2*l1*l2));
         LimitNumber(theta, cp_ptr_->fl_joint_lower_(2), cp_ptr_->fl_joint_upper_(2));
         return theta;
     }
 
 public:
     LieDownState(const RobotName& robot_name, const std::string& state_name, 
-        const std::shared_ptr<ControllerData>& data_ptr):StateBase(robot_name, state_name, data_ptr){
+        std::shared_ptr<ControllerData> data_ptr):StateBase(robot_name, state_name, data_ptr){
             init_joint_pos_ = VecXf::Zero(16); 
             init_joint_vel_ = VecXf::Zero(16);
             current_joint_pos_ = VecXf::Zero(16);

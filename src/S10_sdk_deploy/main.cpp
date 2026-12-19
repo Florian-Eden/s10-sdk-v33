@@ -12,8 +12,8 @@ using namespace types;
 MotionStateFeedback StateBase::msfb_ = MotionStateFeedback();
 
 int main(){
-    s10::cout << "State Machine Start Running" << s10::endl;
-    s10::init();
+    std::cout << "State Machine Start Running" << std::endl;
+    rclcpp::init(0, 0);
     //KeyBoard control
     std::shared_ptr<StateMachineBase> fsm = std::make_shared<qw::QwStateMachine>(RobotName::S10, RemoteCommandType::kKeyBoard);
     //Gamepad control (UDP)
@@ -25,6 +25,6 @@ int main(){
     fsm->Run();
     fsm->Stop();
 
-    s10::shutdown();
+    rclcpp::shutdown();
     return 0;
 }

@@ -1,0 +1,8 @@
+full slowest candidate 14.581072958 fastest upstream 78.855827009 percentage 18.4907996% contest margin_seconds +1.190092444 user margin_seconds -6.695490257
+full vs Pure115 times saved -0.455887 0.848666 median reduction 1.337114%
+full sample 1 percentage 18.262761% difference_to_tenth +6.515668
+full sample 2 percentage 17.340977% difference_to_tenth +6.172624
+inc slowest candidate 1.242073747 fastest upstream 56.122932875 percentage 2.2131305% contest margin_seconds +4.370219540 user margin_seconds +4.370219540
+inc vs Pure115 times saved 0.058757 0.015695 median reduction 2.975767%
+inc sample 1 percentage 2.112178% difference_to_tenth -4.426877
+inc sample 2 percentage 2.170542% difference_to_tenth -4.480339

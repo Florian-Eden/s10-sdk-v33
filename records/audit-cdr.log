@@ -1,0 +1,18 @@
+PASS up81 identical complete CDR command 1 different raw records first run
+PASS wideprev1 identical complete CDR command 0 different raw records first run
+PASS widefast1 identical complete CDR command 1 different raw records first run
+PASS widefast2 identical complete CDR command 1 different raw records first run
+PASS wideprev2 identical complete CDR command 1 different raw records first run
+PASS up82 identical complete CDR command 1 different raw records first run
+up81 cppbin alignment offsets [33, 34, 35, 106, 107] after final field [282, 283]
+up81 pybin alignment offsets [17, 33, 34, 35, 101, 104, 105, 106, 107, 158, 159, 178, 179, 200] after final field [276, 277, 278, 280, 281, 282, 283]
+wideprev1 cppbin alignment offsets [] after final field []
+wideprev1 pybin alignment offsets [17, 33, 34, 35, 101, 104, 105, 106, 107, 158, 159, 178, 179, 200] after final field [276, 277, 278, 280, 281, 282, 283]
+widefast1 cppbin alignment offsets [33, 34, 35, 106, 107] after final field [282, 283]
+widefast1 pybin alignment offsets [17, 33, 34, 35, 101, 104, 105, 106, 107, 158, 159, 178, 179, 200] after final field [276, 277, 278, 280, 281, 282, 283]
+widefast2 cppbin alignment offsets [33, 34, 35, 106, 107] after final field [282, 283]
+widefast2 pybin alignment offsets [17, 33, 34, 35, 101, 104, 105, 106, 107, 158, 159, 178, 179, 200] after final field [276, 277, 278, 280, 281, 282, 283]
+wideprev2 cppbin alignment offsets [33, 34, 35, 106, 107] after final field [282, 283]
+wideprev2 pybin alignment offsets [17, 33, 34, 35, 101, 104, 105, 106, 107, 158, 159, 178, 179, 200] after final field [276, 277, 278, 280, 281, 282, 283]
+up82 cppbin alignment offsets [33, 34, 35, 106, 107] after final field [282, 283]
+up82 pybin alignment offsets [17, 33, 34, 35, 101, 104, 105, 106, 107, 158, 159, 178, 179, 200] after final field [276, 277, 278, 280, 281, 282, 283]

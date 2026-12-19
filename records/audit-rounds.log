@@ -1,0 +1,8 @@
+up81 PASS 108 0 PASS 108 0
+wideprev1 PASS 108 0 PASS 108 0
+widefast1 PASS 108 0 PASS 108 0
+widefast2 PASS 108 0 PASS 108 0
+wideprev2 PASS 108 0 PASS 108 0
+up82 PASS 108 0 PASS 108 0
+PASS retained post 5, recovered guard and full validation including both strict rounds with no errors
+PASS both rounds kept with the same test scripts, measured hashes and all original exit codes

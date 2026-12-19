@@ -1,0 +1,6 @@
+repeat/clients up81 PASS 108 of 108 responses, maximum 0.491450 seconds, exit 0 -
+repeat/clients wideprev1 PASS 108 of 108 responses, maximum 0.130724 seconds, exit 0 -
+repeat/clients widefast1 PASS 108 of 108 responses, maximum 0.122987 seconds, exit 0 -
+repeat/clients widefast2 PASS 108 of 108 responses, maximum 0.121480 seconds, exit 0 -
+repeat/clients wideprev2 PASS 108 of 108 responses, maximum 0.125093 seconds, exit 0 -
+repeat/clients up82 PASS 108 of 108 responses, maximum 0.127528 seconds, exit 0 -

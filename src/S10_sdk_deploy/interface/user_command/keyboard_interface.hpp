@@ -5,10 +5,12 @@
 #include "custom_types.h"
 #include <thread>
 #include <atomic>
-#include <array>
+#include <unordered_map>
+#include <unordered_set>
 #include <termios.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <iostream>
 #include <chrono>
 #include <cctype>
 #include <mutex>
@@ -28,9 +30,10 @@ private:
     float max_side_    = 0.6f;
     float max_yaw_     = 1.0f;
 
-    static constexpr std::array<char, 6> velocity_keys_ = {'w', 's', 'a', 'd', 'q', 'e'};
-    std::array<bool, velocity_keys_.size()> held_keys_{};
-    std::array<double, velocity_keys_.size()> last_seen_time_{};
+    std::unordered_set<char> held_keys_;
+    std::unordered_map<char, double> last_seen_time_;
+    
+    const std::unordered_set<char> velocity_keys_ = {'w', 's', 'a', 'd', 'q', 'e'};
     const double key_timeout_ms_ = 500.0;
 
     void ClipNumber(float& num, float low, float high)
@@ -76,12 +79,12 @@ private:
 
         std::lock_guard<std::mutex> lock(keys_mutex_);
         
-        if (held_keys_[0]) fwd += max_forward_;
-        if (held_keys_[1]) fwd -= max_forward_;
-        if (held_keys_[2]) side += max_side_;
-        if (held_keys_[3]) side -= max_side_;
-        if (held_keys_[4]) yaw += max_yaw_;
-        if (held_keys_[5]) yaw -= max_yaw_;
+        if (held_keys_.count('w')) fwd += max_forward_;
+        if (held_keys_.count('s')) fwd -= max_forward_;
+        if (held_keys_.count('a')) side += max_side_;
+        if (held_keys_.count('d')) side -= max_side_;
+        if (held_keys_.count('q')) yaw += max_yaw_;
+        if (held_keys_.count('e')) yaw -= max_yaw_;
         
         ClipNumber(fwd, -max_forward_, max_forward_);
         ClipNumber(side, -max_side_, max_side_);
@@ -92,21 +95,21 @@ private:
     {
         if (k == 'r') {
             usr_cmd_->target_mode = uint8_t(RobotMotionState::JointDamping);
-            s10::cout << "[MODE] Joint Damping\n";
+            std::cout << "[MODE] Joint Damping\n";
         }
         else if (k == 'z' && (msfb_->GetCurrentState() == RobotMotionState::WaitingForStand
             || msfb_->GetCurrentState() == RobotMotionState::LieDown)) {
             usr_cmd_->target_mode = uint8_t(RobotMotionState::StandingUp);
-            s10::cout << "[MODE] Standing Up\n";
+            std::cout << "[MODE] Standing Up\n";
         }
         else if (k == 'c' && msfb_->GetCurrentState() == RobotMotionState::StandingUp) {
             usr_cmd_->target_mode = uint8_t(RobotMotionState::RLControlMode);
-            s10::cout << "[MODE] RL Control\n";
+            std::cout << "[MODE] RL Control\n";
         }
         else if (k == 'x' && (msfb_->GetCurrentState() == RobotMotionState::StandingUp 
             || msfb_->GetCurrentState() == RobotMotionState::RLControlMode)) {
             usr_cmd_->target_mode = uint8_t(RobotMotionState::LieDown);
-            s10::cout << "[MODE] Lie Down\n";
+            std::cout << "[MODE] Lie Down\n";
         }
     }
 
@@ -114,7 +117,7 @@ private:
     {
         setup_raw_mode();
 
-        s10::cout << "\n╔════════════════════════════════════════════════╗\n"
+        std::cout << "\n╔════════════════════════════════════════════════╗\n"
                   << "║      KEYBOARD TELEOP - MULTI-KEY READY         ║\n"
                   << "╚════════════════════════════════════════════════╝\n"
                   << "  Movement:  W/S (forward/back)  A/D (left/right)\n"
@@ -139,20 +142,27 @@ private:
                 }
 
                 // Track velocity keys
-                for (size_t i = 0; i < velocity_keys_.size(); ++i) {
-                    if (velocity_keys_[i] != k) continue;
+                if (velocity_keys_.count(k)) {
                     std::lock_guard<std::mutex> lock(keys_mutex_);
-                    held_keys_[i] = true;
-                    last_seen_time_[i] = now;
-                    break;
+                    held_keys_.insert(k);
+                    last_seen_time_[k] = now;
                 }
             }
 
+            // Remove keys that haven't been seen recently (released)
             {
                 std::lock_guard<std::mutex> lock(keys_mutex_);
-                for (size_t i = 0; i < velocity_keys_.size(); ++i) {
-                    if (held_keys_[i] && now - last_seen_time_[i] > key_timeout_ms_)
-                        held_keys_[i] = false;
+                std::vector<char> to_remove;
+                
+                for (char k : held_keys_) {
+                    if (now - last_seen_time_[k] > key_timeout_ms_) {
+                        to_remove.push_back(k);
+                    }
+                }
+                
+                for (char k : to_remove) {
+                    held_keys_.erase(k);
+                    last_seen_time_.erase(k);
                 }
             }
 
@@ -171,13 +181,13 @@ private:
         }
 
         restore_terminal();
-        s10::cout << "\n[KEYBOARD] Stopped.\n";
+        std::cout << "\n[KEYBOARD] Stopped.\n";
     }
 
 public:
     KeyboardInterface(RobotName robot_name) : UserCommandInterface(robot_name)
     {
-        s10::cout << "[KeyboardInterface] Initialized with multi-key support\n";
+        std::cout << "[KeyboardInterface] Initialized with multi-key support\n";
         std::memset(usr_cmd_, 0, sizeof(UserCommand));
     }
 
@@ -201,8 +211,8 @@ public:
         }
         
         std::lock_guard<std::mutex> lock(keys_mutex_);
-        held_keys_.fill(false);
-        last_seen_time_.fill(0);
+        held_keys_.clear();
+        last_seen_time_.clear();
         
         usr_cmd_->forward_vel_scale = 0.0f;
         usr_cmd_->side_vel_scale = 0.0f;
@@ -219,7 +229,7 @@ public:
         max_forward_ = std::abs(fwd);
         max_side_    = std::abs(side);
         max_yaw_     = std::abs(yaw);
-        s10::cout << "[CONFIG] Max velocities: fwd=" << max_forward_
+        std::cout << "[CONFIG] Max velocities: fwd=" << max_forward_ 
                   << " side=" << max_side_ 
                   << " yaw=" << max_yaw_ << "\n";
     }

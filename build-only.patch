@@ -1,0 +1,1627 @@
+--- a/src/S10_sdk_deploy/CMakeLists.txt
++++ b/src/S10_sdk_deploy/CMakeLists.txt
+@@ -1,6 +1,35 @@
+ cmake_minimum_required(VERSION 3.10)
+ 
+-project(s10_sdk_deploy)
++if(DEFINED S10_STAGE_PACKAGE AND S10_STAGE_PACKAGE STREQUAL CMAKE_BINARY_DIR
++    AND CMAKE_BINARY_DIR MATCHES "/drdds/[.]s10-package$"
++    AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
++  project(s10_sdk_deploy LANGUAGES NONE)
++  find_package(ament_cmake REQUIRED)
++  ament_package()
++  return()
++endif()
++
++if(S10_JAZZY_JOINT AND BUILD_PLATFORM STREQUAL "arm" AND "$ENV{ROS_DISTRO}" STREQUAL "jazzy"
++   AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.22 AND CMAKE_GENERATOR STREQUAL "Ninja"
++   AND CMAKE_BUILD_TYPE STREQUAL "Release" AND NOT CMAKE_TOOLCHAIN_FILE
++   AND NOT CMAKE_UNITY_BUILD AND NOT AMENT_CMAKE_SYMLINK_INSTALL
++   AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
++  get_filename_component(_peer "${CMAKE_BINARY_DIR}/../drdds" REALPATH)
++  if(EXISTS "${_peer}/s10/application.id" AND EXISTS "${_peer}/s10/rl_deploy")
++    project(s10_sdk_deploy LANGUAGES NONE)
++    include(cmake/package.cmake)
++    return()
++  endif()
++endif()
++
++if(_s10_subproject AND NOT CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
++  project(s10_objects LANGUAGES CXX)
++  set_property(DIRECTORY PROPERTY COMPILE_OPTIONS "")
++  set_property(DIRECTORY PROPERTY COMPILE_DEFINITIONS "")
++  set_property(DIRECTORY PROPERTY INCLUDE_DIRECTORIES "")
++else()
++  project(s10_sdk_deploy)
++endif()
+ 
+ # 设置C++标准
+ set(CMAKE_CXX_STANDARD 17)
+@@ -26,7 +55,9 @@
+ find_package(ament_cmake REQUIRED)
+ find_package(rclcpp REQUIRED)
+ find_package(std_msgs REQUIRED)
+-find_package(drdds REQUIRED)
++if(NOT _s10_subproject)
++  find_package(drdds REQUIRED)
++endif()
+ 
+ set(THIRD_PARTY ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
+ 
+@@ -43,6 +74,28 @@
+   ${THIRD_PARTY}/onnxruntime/${BUILD_PLATFORM}/include
+ )
+ 
++file(GLOB_RECURSE STATE_MACHINE_SRC "state_machine/*.c*")
++if(_s10_subproject)
++  # The original model, gain, UDP and control objects use no drdds type.
++  # Keep dependencies on the generated headers for main and the six ROS units.
++  if(S10_SPLIT_GAINS)
++    add_library(s10_main OBJECT)
++    ament_target_dependencies(s10_main rclcpp std_msgs)
++    add_library(s10_ros OBJECT main.cpp)
++    ament_target_dependencies(s10_ros rclcpp std_msgs)
++    target_link_libraries(s10_ros drdds__rosidl_generator_cpp)
++    target_include_directories(s10_ros BEFORE PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
++  else()
++    add_library(s10_main OBJECT main.cpp)
++    ament_target_dependencies(s10_main rclcpp std_msgs)
++    target_link_libraries(s10_main drdds__rosidl_generator_cpp)
++  endif()
++  include(cmake/compile.cmake)
++  target_sources(s10_main PRIVATE ${STATE_MACHINE_SRC})
++  include(cmake/program.cmake)
++  return()
++endif()
++
+ # 子目录
+ add_subdirectory(interface)
+ 
+@@ -57,9 +110,24 @@
+   ../lib/onnxruntime/
+ )
+ 
+-file(GLOB_RECURSE STATE_MACHINE_SRC "state_machine/*.c*")
+ 
+-add_executable(rl_deploy main.cpp ${STATE_MACHINE_SRC})
++# Keep the ordinary two-package colcon entry point. Ordinary arm builds
++# compile all SDK objects in this package, after installing the messages.
++if(BUILD_PLATFORM STREQUAL "arm" AND "$ENV{ROS_DISTRO}" STREQUAL "jazzy"
++   AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.22 AND CMAKE_BUILD_TYPE STREQUAL "Release"
++   AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND NOT CMAKE_UNITY_BUILD
++   AND CMAKE_GENERATOR MATCHES "^(Ninja|Unix Makefiles)$"
++   AND rclcpp_VERSION VERSION_GREATER_EQUAL 28 AND rclcpp_VERSION VERSION_LESS 29)
++  option(S10_SPLIT_GAINS "Split initialization statements in the build directory" ON)
++  add_library(s10_main OBJECT main.cpp)
++  ament_target_dependencies(s10_main rclcpp std_msgs drdds)
++  include(cmake/compile.cmake)
++  target_sources(s10_main PRIVATE ${STATE_MACHINE_SRC})
++  add_executable(rl_deploy $<TARGET_OBJECTS:s10_main>)
++  set_property(TARGET rl_deploy PROPERTY LINKER_LANGUAGE CXX)
++else()
++  add_executable(rl_deploy main.cpp ${STATE_MACHINE_SRC})
++endif()
+ 
+ add_library(onnxruntime SHARED IMPORTED)
+ set_target_properties(onnxruntime PROPERTIES IMPORTED_LOCATION "${THIRD_PARTY}/onnxruntime//${BUILD_PLATFORM}/lib/libonnxruntime.so")
+@@ -96,4 +164,4 @@
+   DESTINATION lib/${PROJECT_NAME}
+ )
+ 
+-ament_package()
+\ No newline at end of file
++ament_package()
+--- /dev/null
++++ b/src/S10_sdk_deploy/cmake/compile.cmake
+@@ -0,0 +1,131 @@
++if(rclcpp_VERSION VERSION_GREATER_EQUAL 28 AND rclcpp_VERSION VERSION_LESS 29)
++  set(S10_METRICS 0)
++  # The detail overload is internal to rclcpp. Use only the checked release.
++  if(rclcpp_VERSION VERSION_EQUAL "28.1.23")
++    set(S10_METRICS 1)
++  endif()
++  # Leave subscription setup and its timers together. Explicitly instantiate
++  # the original factory templates separately on the audited library release.
++  set(_factory_pattern [[
++#include <@message_header@>
++@prefix@template rclcpp::SubscriptionFactory rclcpp::create_subscription_factory<
++    @message_type@, S10Bound<@message_type@, @receiver@>>(
++    S10Bound<@message_type@, @receiver@> &&,
++    const rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>> &,
++    rclcpp::Subscription<@message_type@>::MessageMemoryStrategyType::SharedPtr,
++    std::shared_ptr<rclcpp::topic_statistics::SubscriptionTopicStatistics>);
++]])
++  set(S10_FACTORY "")
++  set(_last_unit 5)
++  set(_sensor_unit "")
++  set(_sensor_args "")
++  if(TARGET s10_ros AND S10_METRICS)
++    set(_last_unit 10)
++    if(S10_SPLIT_GAINS AND CMAKE_GENERATOR STREQUAL "Ninja")
++      set(_sensor_unit "${CMAKE_CURRENT_BINARY_DIR}/hardware.cpp")
++      set(_sensor_args --hardware)
++      target_sources(s10_ros PRIVATE "${_sensor_unit}")
++      # Hardware setup has independent Eigen inputs and can compile next to the listeners.
++    endif()
++    set(_types drdds::msg::JointsData drdds::msg::ImuData drdds::msg::BatteryData
++      drdds::msg::Steer std_msgs::msg::String)
++    set(_headers drdds/msg/joints_data.hpp drdds/msg/imu_data.hpp drdds/msg/battery_data.hpp
++      drdds/msg/steer.hpp std_msgs/msg/string.hpp)
++    foreach(index RANGE 0 4)
++      list(GET _types ${index} message_type)
++      list(GET _headers ${index} message_header)
++      if(index LESS 3)
++        set(receiver DdsInterface)
++      else()
++        set(receiver DdsCommandInterface)
++      endif()
++      set(prefix "extern ")
++      string(CONFIGURE "${_factory_pattern}" _spec_${index} @ONLY)
++      set(prefix "")
++      string(CONFIGURE "${_factory_pattern}" instance @ONLY)
++      math(EXPR owner "6 + ${index}")
++      string(APPEND _spec_${owner} "${instance}")
++    endforeach()
++  endif()
++  set(S10_ROS_IDX -1)
++  set(_extern "${CMAKE_CURRENT_BINARY_DIR}/extern-ros.hpp")
++  set(S10_HARDWARE_EXTERNS 1)
++  configure_file(cmake/ros-instances.hpp.in "${_extern}" @ONLY)
++  if(_sensor_unit AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
++    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_extern}")
++    set(_extern "${CMAKE_CURRENT_BINARY_DIR}/extern-command.hpp")
++    set(S10_HARDWARE_EXTERNS 0)
++    configure_file(cmake/ros-instances.hpp.in "${_extern}" @ONLY)
++    set(S10_HARDWARE_EXTERNS 1)
++  endif()
++  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_extern}")
++  if(_sensor_unit AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
++    list(APPEND _sensor_args --dds)
++  else()
++    set_property(SOURCE main.cpp APPEND PROPERTY COMPILE_OPTIONS -include "${_extern}")
++  endif()
++  foreach(S10_ROS_IDX RANGE 0 ${_last_unit})
++    set(S10_FACTORY "${_spec_${S10_ROS_IDX}}")
++    set(unit "${CMAKE_CURRENT_BINARY_DIR}/ros${S10_ROS_IDX}.cpp")
++    configure_file(cmake/ros-instances.hpp.in "${unit}" @ONLY)
++    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${unit}")
++    if(TARGET s10_ros)
++      target_sources(s10_ros PRIVATE "${unit}")
++    else()
++      target_sources(s10_main PRIVATE "${unit}")
++    endif()
++  endforeach()
++endif()
++if(S10_SPLIT_GAINS)
++  include("${CMAKE_CURRENT_LIST_DIR}/split.cmake")
++endif()
++
++# Group the five subscription setup calls. Instantiate each factory independently
++# from its original rclcpp definition, and leave the publisher group separate.
++if(TARGET s10_ros AND S10_METRICS)
++  set_target_properties(s10_ros PROPERTIES UNITY_BUILD ON UNITY_BUILD_MODE GROUP)
++  foreach(index RANGE 0 4)
++    set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/ros${index}.cpp"
++      PROPERTIES UNITY_GROUP listeners)
++  endforeach()
++endif()
++
++# Start the ROS prefix while drdds still generates the project messages.
++# All template bodies remain in their original installed ROS headers.
++if(TARGET s10_ros AND S10_METRICS AND CMAKE_GENERATOR STREQUAL "Ninja"
++   AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND NOT CMAKE_DISABLE_PRECOMPILE_HEADERS)
++  set(_prefix_source "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ros-instances.hpp.in")
++  add_library(s10_standard OBJECT "${_prefix_source}")
++  set_source_files_properties("${_prefix_source}" PROPERTIES LANGUAGE CXX HEADER_FILE_ONLY ON)
++  set_target_properties(s10_standard PROPERTIES LINKER_LANGUAGE CXX PCH_INSTANTIATE_TEMPLATES OFF)
++  ament_target_dependencies(s10_standard rclcpp std_msgs)
++  target_include_directories(s10_standard BEFORE PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
++  if(_s10_module_root)
++    set(_map "-fmodule-map-file=${_s10_module_root}/sdk.modulemap")
++    target_compile_options(s10_standard PRIVATE "${_map}" -include "${_s10_module_root}/base.hpp")
++    target_compile_options(s10_ros PRIVATE "${_map}")
++    # Source-level options also cover CMake's PCH producer. Do not give
++    # udp.cpp a module map. It must parse the original mathematical prefix.
++    set(_math_pch "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/s10_main.dir/cmake_pch.hxx.cxx")
++    set_property(SOURCE "${_math_pch}" APPEND PROPERTY COMPILE_OPTIONS
++                 "${_map}" -include "${_s10_module_root}/base.hpp")
++    set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/gains.cpp"
++                 "${CMAKE_CURRENT_BINARY_DIR}/policy.cpp"
++                 "${CMAKE_CURRENT_SOURCE_DIR}/state_machine/parameters/s10_control_parameters.cpp"
++                 APPEND PROPERTY COMPILE_OPTIONS "${_map}")
++  endif()
++  target_precompile_headers(s10_standard PRIVATE <rclcpp/node.hpp>)
++  foreach(_n RANGE 0 5)
++    # Clear the property, including for the standalone publisher outside unity.
++    set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/ros${_n}.cpp" PROPERTY SKIP_PRECOMPILE_HEADERS)
++  endforeach()
++  # The input and control units both need the original Eigen types.
++  if(_s10_module_root)
++    set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/udp.cpp" PROPERTY SKIP_PRECOMPILE_HEADERS ON)
++    set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/udp.cpp" APPEND PROPERTY COMPILE_OPTIONS -include common_types.h)
++  else()
++    set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/udp.cpp" PROPERTY SKIP_PRECOMPILE_HEADERS)
++  endif()
++  set_property(SOURCE main.cpp PROPERTY SKIP_PRECOMPILE_HEADERS)
++  target_precompile_headers(s10_ros REUSE_FROM s10_standard)
++endif()
+--- /dev/null
++++ b/src/S10_sdk_deploy/cmake/gains.py
+@@ -0,0 +1,52 @@
++"""Extract one contiguous block into its own C++ unit, retaining every original expression."""
++import hashlib
++import os
++from pathlib import Path
++import re
++import sys
++import tempfile
++
++SHAPE = 'ac56d79987c8ee74626dae55e31c469ad65dc7f25bc63cae3703dd4515532417'
++MATRIX = re.compile(rb'(k[pd]_ = Vec4f\()([^()\r\n]+)(\)\.replicate)')
++NUMBER = re.compile(rb'[+-]?(?:0|[1-9][0-9]{0,7})(?:\.[0-9]{0,20}[fF]?)?')
++DECL = b'extern "C" void s10_init_gains(types::VecXf& kp_, types::VecXf& kd_)'
++CALL = b'        ::s10_init_gains(kp_, kd_);\n'
++MARK = b'class S10PolicyRunner : public PolicyRunnerBase {'
++
++def put(path, data):
++    if path.is_file() and path.read_bytes() == data:
++        return
++    fd, tmp = tempfile.mkstemp(dir=path.parent)
++    try:
++        with os.fdopen(fd, 'wb') as stream:
++            stream.write(data)
++        os.replace(tmp, path)
++    finally:
++        Path(tmp).unlink(missing_ok=True)
++
++def split(data):
++    if hashlib.sha256(MATRIX.sub(rb'\1@\3', data)).hexdigest() != SHAPE:
++        return data, b'// Standard single-unit compilation.\n'
++    rows = list(MATRIX.finditer(data))
++    for row in rows:
++        values = [t.strip(b' \t') for t in row[2].split(b',')]
++        if len(values)!=4 or not all(NUMBER.fullmatch(t) for t in values):
++            return data,b'// Standard single-unit compilation.\n'
++    begin = data.rindex(b'\n',0,rows[0].start())+1
++    end = data.index(b'\n',rows[1].end())+1
++    block = data[begin:end]
++    view = (data[:begin]+CALL+data[end:]).replace(MARK,DECL+b';\n'+MARK)
++    digest = hashlib.sha256(data).hexdigest().encode()
++    unit = (b'#include "common_types.h"\nusing namespace types;\n'+DECL+b' {\n'+block+b'}\n'
++            b'extern "C" __typeof__(s10_init_gains) s10_source_'+digest+
++            b' __attribute__((alias("s10_init_gains")));\n')
++    restored = view.replace(DECL+b';\n',b'').replace(CALL,block)
++    if restored != data or unit.count(block)!=1:
++        raise RuntimeError('Unable to reproduce the original policy source')
++    return view,unit
++
++if __name__=='__main__':
++    source,folder=map(Path,sys.argv[1:])
++    view,unit=split(source.read_bytes())
++    put(folder/'gains.cpp',unit)
++    put(folder/source.name,view)
+--- /dev/null
++++ b/src/S10_sdk_deploy/cmake/identity.cmake
+@@ -0,0 +1,38 @@
++function(s10_fingerprint result source build)
++  get_filename_component(src "${source}" REALPATH)
++  get_filename_component(bin "${build}" REALPATH)
++  set(identity "${src}|${bin}|${CMAKE_VERSION}|${CMAKE_INSTALL_PREFIX}|${CMAKE_GENERATOR}|${CMAKE_MAKE_PROGRAM}|${S10_SPLIT_GAINS}")
++  # On the first configure, project() expands CC/CXX to absolute paths.
++  # Resolve the same binaries for the package that only installs the result.
++  foreach(lang C CXX)
++    if(CMAKE_${lang}_COMPILER_LOADED)
++      get_property(tool CACHE CMAKE_${lang}_COMPILER PROPERTY VALUE)
++    else()
++      if(lang STREQUAL "C")
++        set(tool "$ENV{CC}")
++        set(default_tool cc)
++      else()
++        set(tool "$ENV{CXX}")
++        set(default_tool c++)
++      endif()
++      if(NOT tool)
++        set(tool "${default_tool}")
++      endif()
++    endif()
++    if(NOT IS_ABSOLUTE "${tool}")
++      unset(_resolved)
++      find_program(_resolved NAMES "${tool}" NO_CACHE REQUIRED)
++      set(tool "${_resolved}")
++    endif()
++    get_filename_component(resolved "${tool}" REALPATH)
++    string(APPEND identity "|${lang}=${resolved}")
++  endforeach()
++  foreach(var CFLAGS CXXFLAGS LDFLAGS CPATH CPLUS_INCLUDE_PATH)
++    string(APPEND identity "|${var}=$ENV{${var}}")
++  endforeach()
++  foreach(var CMAKE_C_COMPILER_LAUNCHER CMAKE_CXX_COMPILER_LAUNCHER CMAKE_C_LINKER_LAUNCHER CMAKE_CXX_LINKER_LAUNCHER)
++    string(APPEND identity "|${var}=${${var}}")
++  endforeach()
++  string(SHA256 signature "${identity}")
++  set(${result} "${signature}" PARENT_SCOPE)
++endfunction()
+--- /dev/null
++++ b/src/S10_sdk_deploy/cmake/joint.cmake
+@@ -0,0 +1,23 @@
++# Explicit opt-in for a merged colcon workspace. Both packages resolve a
++# common identity before the SDK can use objects from the drdds build.
++function(s10_joint_enabled output)
++  set(${output} "" PARENT_SCOPE)
++  if(NOT S10_JAZZY_JOINT OR NOT BUILD_PLATFORM STREQUAL "arm" OR
++     NOT "$ENV{ROS_DISTRO}" STREQUAL "jazzy" OR
++     NOT CMAKE_BUILD_TYPE STREQUAL "Release" OR CMAKE_VERSION VERSION_LESS 3.22 OR
++     CMAKE_TOOLCHAIN_FILE OR CMAKE_CROSSCOMPILING OR AMENT_CMAKE_SYMLINK_INSTALL OR
++     NOT CMAKE_GENERATOR STREQUAL "Ninja" OR
++     NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_UNITY_BUILD)
++    return()
++  endif()
++  get_filename_component(root "${CMAKE_BINARY_DIR}/../.." REALPATH)
++  if(NOT CMAKE_BINARY_DIR STREQUAL "${root}/build/${PROJECT_NAME}" OR
++     NOT CMAKE_INSTALL_PREFIX STREQUAL "${root}/install" OR
++     NOT EXISTS "${root}/src/S10_sdk_deploy/main.cpp" OR
++     NOT EXISTS "${root}/src/drdds/package.xml")
++    return()
++  endif()
++  if(PROJECT_NAME STREQUAL "drdds" AND CMAKE_SOURCE_DIR STREQUAL "${root}/src/drdds")
++    set(${output} TRUE PARENT_SCOPE)
++  endif()
++endfunction()
+--- /dev/null
++++ b/src/S10_sdk_deploy/cmake/outline.py
+@@ -0,0 +1,108 @@
++"""Build-local outlining of constructor calls kept verbatim with their original dependencies."""
++from pathlib import Path
++import hashlib
++import sys
++from gains import put
++
++src, out = map(Path, sys.argv[1:3])
++with_dds = sys.argv[3:] == ['--hardware', '--dds']
++with_hardware = with_dds or sys.argv[3:] == ['--hardware']
++if sys.argv[3:] and not with_hardware:
++    raise ValueError('Unexpected outlining arguments')
++hdr = out / 'quadruped_wheel'
++hdr.mkdir(exist_ok=True)
++qpath = src / 'qw_state_machine.hpp'
++rpath = src / 'rl_control_state.hpp'
++q, r = qpath.read_bytes(), rpath.read_bytes()
++def emit(name, data):
++    put(out/name, data)
++if (hashlib.sha256(q).hexdigest()!='2d37399350b171923dc4ad638667916700a3d2629745834f0dd746bee5b0f4e6'
++        or hashlib.sha256(r).hexdigest()!='4c39f35d490ed38cf44a9b19892e9455844553f0533072fbb37024748c2b0588'):
++    for p in (qpath,rpath):
++        pre=b'#include "extern-command.hpp"\n' if with_dds and p==qpath else b''
++        put(hdr/p.name, pre+b'#include "'+bytes(p)+b'"\n')
++    for name in ('policy.cpp','udp.cpp'):
++        emit(name,b'// Upstream single translation unit.\n')
++    if with_hardware:
++        emit('hardware.cpp',b'// Upstream single translation unit.\n')
++    sys.exit()
++
++def line(path,n):
++    return b'#line '+str(n).encode()+b' "'+bytes(path)+b'"\n'
++
++def lift(path, source, first, last, head, decl, forward, call, preamble):
++    i=source.index(first)
++    j=source.index(last,i)+len(last)
++    body=source[i:j]
++    tag=forward+decl+b';\n'
++    view=(source[:i]+call+source[j:]).replace(head,tag)
++    cpp=(preamble+head+decl+b' {\n'+line(path,source[:i].count(b'\n')+1)+body+b'\n}\n')
++    if view.replace(tag,head).replace(call,body)!=source or cpp.count(body)!=1:
++        raise ValueError('Outlining must retain all source bytes')
++    return view,cpp
++
++q,keyboard=lift(qpath,q,b'            uc_ptr_ = std::make_shared<KeyboardInterface>',b'(robot_name_);',
++    b'#include "keyboard_interface.hpp"\n',
++    b'void s10_keyboard_init(const types::RobotName &robot_name_, std::shared_ptr<interface::UserCommandInterface>& uc_ptr_)',
++    b'',b'            s10_keyboard_init(robot_name_,uc_ptr_);',b'')
++q,udp=lift(qpath,q,b'            auto gp_ptr',b'uc_ptr_ = gp_ptr;',
++    b'#include "udp_server.hpp"\n',
++    b'void s10_udp_init(const types::RobotName &robot_name_, std::shared_ptr<UdpServer>& udp_server_, std::shared_ptr<interface::UserCommandInterface>& uc_ptr_)',
++    b'class UdpServer;\n',b'            s10_udp_init(robot_name_,udp_server_,uc_ptr_);',
++    b'#include "common_types.h"\nusing namespace types;\n#include "user_command_interface.h"\nusing namespace interface;\n#include <map>\n#include <filesystem>\n#include <mutex>\n#include <functional>\n')
++if with_hardware:
++    q,hardware=lift(qpath,q,b'            ri_ptr_ = std::make_shared<S10Interface>',b'("S10");',
++        b'#include "hardware/s10_interface.hpp"\n',
++        b'void s10_hardware_init(std::shared_ptr<interface::RobotInterface>& ri_ptr_)',
++        b'',b'            s10_hardware_init(ri_ptr_);',
++        b'#include "extern-ros.hpp"\n#include "basic_function.hpp"\n#include "robot_interface.h"\nusing namespace interface;\n')
++    if with_dds:
++        # Both calls still run at their respective positions in Start().
++        # Only move the original statements and their header as a group.
++        head=b'#include "dds_command_interface.hpp"\n'
++        decl=b''
++        tail=b''
++        original=q
++        operations=[]
++        for name,first,last,arguments,args in (
++            (b'create',b'            auto dds_ptr = std::make_shared<DdsCommandInterface>',b'uc_ptr_ = dds_ptr;',
++             b'const types::RobotName &robot_name_, std::shared_ptr<interface::UserCommandInterface>& uc_ptr_',b'robot_name_,uc_ptr_'),
++            (b'attach',b'            auto dds_ptr = std::dynamic_pointer_cast<DdsCommandInterface>',b'\n            }',
++             b'const std::shared_ptr<interface::UserCommandInterface>& uc_ptr_, const std::shared_ptr<interface::RobotInterface>& ri_ptr_',b'uc_ptr_,ri_ptr_')):
++            begin=q.index(first)
++            end=q.index(last,begin)+len(last)
++            body=q[begin:end]
++            call=b'            s10_dds_'+name+b'('+args+b');'
++            signature=b'void s10_dds_'+name+b'('+arguments+b')'
++            decl+=signature+b';\n'
++            offset=qpath.read_bytes().index(body)
++            tail+=signature+b' {\n'+line(qpath,qpath.read_bytes()[:offset].count(b'\n')+1)+body+b'\n}\n'
++            if q.count(body)!=1 or call in q:
++                raise ValueError('Ambiguous DDS constructor block')
++            operations.append((call,body))
++            q=q[:begin]+call+q[end:]
++        if q.count(head)!=1:
++            raise ValueError('Expected one DDS command header')
++        q=q.replace(head,decl)
++        restored=q.replace(decl,head)
++        for call,body in operations:
++            if tail.count(body)!=1:
++                raise ValueError('DDS statement count changed')
++            restored=restored.replace(call,body)
++        if restored!=original:
++            raise ValueError('DDS split does not restore the upstream input')
++        hardware+=head+tail
++    emit('hardware.cpp',hardware)
++r,policy=lift(rpath,r,b'            if (robot_name_ == RobotName::S10) {',b'policy_ptr_ = s10_policy_;',
++    b'#include "s10_policy_runner.hpp"\n',
++    b'void s10_policy_init(types::RobotName &robot_name_, std::shared_ptr<S10PolicyRunner>& s10_policy_, std::shared_ptr<PolicyRunnerBase>& policy_ptr_)',
++    b'class S10PolicyRunner;\n',b'            s10_policy_init(robot_name_,s10_policy_,policy_ptr_);',
++    b'#include "custom_types.h"\n#include <filesystem>\n')
++# The existing JSON include and its only consumer go in the same TU.
++include=b'#include "json.hpp"\n'
++if r.count(include)!=1:
++    raise ValueError('Unexpected JSON include')
++emit('udp.cpp',include+udp+keyboard)
++emit('policy.cpp',policy)
++put(hdr/qpath.name,line(qpath,1)+q)
++put(hdr/rpath.name,line(rpath,1)+r.replace(include,b''))
+--- /dev/null
++++ b/src/S10_sdk_deploy/cmake/package.cmake
+@@ -0,0 +1,36 @@
++# This package installs the application compiled in this workspace's shared graph.
++set(BUILD_PLATFORM "arm" CACHE STRING "Target platform")
++set(CMAKE_BUILD_TYPE "Release" CACHE STRING "Build type")
++include(cmake/identity.cmake)
++s10_fingerprint(want "${CMAKE_SOURCE_DIR}" "${_peer}")
++file(READ "${_peer}/s10/application.id" actual)
++if(NOT actual STREQUAL want OR NOT EXISTS "${_peer}/build.ninja" OR
++   NOT EXISTS "${CMAKE_INSTALL_PREFIX}/share/drdds/cmake/drddsConfig.cmake")
++  message(FATAL_ERROR "Reconfigure both packages with the same options in a fresh merged workspace.")
++endif()
++set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_peer}/s10/application.id")
++include(cmake/stage.cmake)
++s10_package_ready("${_peer}" _s10_ready)
++if(NOT _s10_ready)
++  message(STATUS "Generating SDK metadata with local ament")
++  find_package(ament_cmake REQUIRED)
++endif()
++add_custom_target(rl_deploy ALL
++  COMMAND "${CMAKE_COMMAND}" --build "${_peer}" --target rl_deploy
++  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_peer}/s10/rl_deploy" "${CMAKE_BINARY_DIR}/rl_deploy"
++  VERBATIM)
++install(CODE [[
++  set(_previous "$ENV{CMAKE_INSTALL_ALWAYS}")
++  set(ENV{CMAKE_INSTALL_ALWAYS} 1)
++]])
++install(PROGRAMS "${CMAKE_BINARY_DIR}/rl_deploy" DESTINATION lib/${PROJECT_NAME})
++if(_s10_ready)
++  message(STATUS "Verified the ament install script and its inputs")
++  install(SCRIPT "${_peer}/.s10-package/cmake_install.cmake")
++else()
++  ament_package()
++endif()
++install(CODE [[
++  set(ENV{CMAKE_INSTALL_ALWAYS} "${_previous}")
++  unset(_previous)
++]])
+--- /dev/null
++++ b/src/S10_sdk_deploy/cmake/program.cmake
+@@ -0,0 +1,22 @@
++# One graph for all original translation units and the final link.
++add_subdirectory(interface)
++if(TARGET s10_ros)
++  add_executable(rl_deploy $<TARGET_OBJECTS:s10_ros> $<TARGET_OBJECTS:s10_main>)
++else()
++  add_executable(rl_deploy $<TARGET_OBJECTS:s10_main>)
++endif()
++set_target_properties(rl_deploy PROPERTIES LINKER_LANGUAGE CXX
++  BUILD_WITH_INSTALL_RPATH ON
++  INSTALL_RPATH "${THIRD_PARTY}/onnxruntime/${BUILD_PLATFORM}/lib/;../lib/onnxruntime/;$<TARGET_FILE_DIR:rclcpp::rclcpp>;${CMAKE_INSTALL_PREFIX}/lib")
++target_link_options(rl_deploy PRIVATE "-Wl,--disable-new-dtags")
++ament_target_dependencies(rl_deploy rclcpp std_msgs)
++add_library(onnxruntime SHARED IMPORTED)
++set_target_properties(onnxruntime PROPERTIES IMPORTED_LOCATION "${THIRD_PARTY}/onnxruntime//${BUILD_PLATFORM}/lib/libonnxruntime.so")
++target_link_libraries(rl_deploy
++  drdds__rosidl_typesupport_fastrtps_c drdds__rosidl_typesupport_introspection_c
++  drdds__rosidl_typesupport_fastrtps_cpp drdds__rosidl_typesupport_introspection_cpp
++  drdds__rosidl_typesupport_cpp drdds__rosidl_typesupport_c drdds__rosidl_generator_py
++  interface onnxruntime -lpthread -lm -lrt -ldl -lstdc++)
++include(cmake/identity.cmake)
++s10_fingerprint(signature "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_BINARY_DIR}")
++file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/application.id" CONTENT "${signature}")
+--- /dev/null
++++ b/src/S10_sdk_deploy/cmake/ros-instances.hpp.in
+@@ -0,0 +1,107 @@
++// Explicitly instantiate the upstream rclcpp templates in their own translation
++// units. No callback, publisher, subscription or SDK implementation is supplied here.
++#pragma once
++#include <rclcpp/node.hpp>
++#if (@S10_ROS_IDX@ == -1 && @S10_HARDWARE_EXTERNS@) || @S10_ROS_IDX@ == 0
++#include <drdds/msg/joints_data.hpp>
++#endif
++#if (@S10_ROS_IDX@ == -1 && @S10_HARDWARE_EXTERNS@) || @S10_ROS_IDX@ == 1
++#include <drdds/msg/imu_data.hpp>
++#endif
++#if (@S10_ROS_IDX@ == -1 && @S10_HARDWARE_EXTERNS@) || @S10_ROS_IDX@ == 2
++#include <drdds/msg/battery_data.hpp>
++#endif
++#if @S10_ROS_IDX@ == -1 || @S10_ROS_IDX@ == 3
++#include <drdds/msg/steer.hpp>
++#endif
++#if (@S10_ROS_IDX@ == -1 && @S10_HARDWARE_EXTERNS@) || @S10_ROS_IDX@ == 5
++#include <drdds/msg/joints_data_cmd.hpp>
++#endif
++#if @S10_ROS_IDX@ == -1 || @S10_ROS_IDX@ == 4
++#include <std_msgs/msg/string.hpp>
++#endif
++// All five create_subscription instantiations use this same publisher for
++// optional topic statistics. Keep a single definition with the publisher TU.
++// The public SDK and the installed ROS headers remain untouched.
++#if @S10_METRICS@ && @S10_ROS_IDX@ >= 0 && @S10_ROS_IDX@ < 6
++# if @S10_ROS_IDX@ != 5
++extern
++# endif
++template std::shared_ptr<rclcpp::Publisher<statistics_msgs::msg::MetricsMessage>>
++rclcpp::detail::create_publisher<statistics_msgs::msg::MetricsMessage>(
++    rclcpp::Node &, std::shared_ptr<rclcpp::node_interfaces::NodeTopicsInterface> &,
++    const std::string &, const rclcpp::QoS &,
++    const rclcpp::PublisherOptionsWithAllocator<std::allocator<void>> &);
++#endif
++class DdsInterface;
++class DdsCommandInterface;
++template<class Msg,class Receiver>
++using S10Bound = decltype(std::bind(std::declval<void(Receiver::*)(typename Msg::SharedPtr)>(),
++  std::declval<Receiver*>(),std::placeholders::_1));
++@S10_FACTORY@
++#if @S10_ROS_IDX@ == 0
++template std::shared_ptr<rclcpp::Subscription<drdds::msg::JointsData>> rclcpp::Node::create_subscription<drdds::msg::JointsData, S10Bound<drdds::msg::JointsData, DdsInterface>>(
++    const std::string &, const rclcpp::QoS &, S10Bound<drdds::msg::JointsData, DdsInterface> &&,
++    const rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>> &,
++    rclcpp::Subscription<drdds::msg::JointsData>::MessageMemoryStrategyType::SharedPtr);
++#elif @S10_ROS_IDX@ == -1 && @S10_HARDWARE_EXTERNS@
++extern template std::shared_ptr<rclcpp::Subscription<drdds::msg::JointsData>> rclcpp::Node::create_subscription<drdds::msg::JointsData, S10Bound<drdds::msg::JointsData, DdsInterface>>(
++    const std::string &, const rclcpp::QoS &, S10Bound<drdds::msg::JointsData, DdsInterface> &&,
++    const rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>> &,
++    rclcpp::Subscription<drdds::msg::JointsData>::MessageMemoryStrategyType::SharedPtr);
++#endif
++#if @S10_ROS_IDX@ == 1
++template std::shared_ptr<rclcpp::Subscription<drdds::msg::ImuData>> rclcpp::Node::create_subscription<drdds::msg::ImuData, S10Bound<drdds::msg::ImuData, DdsInterface>>(
++    const std::string &, const rclcpp::QoS &, S10Bound<drdds::msg::ImuData, DdsInterface> &&,
++    const rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>> &,
++    rclcpp::Subscription<drdds::msg::ImuData>::MessageMemoryStrategyType::SharedPtr);
++#elif @S10_ROS_IDX@ == -1 && @S10_HARDWARE_EXTERNS@
++extern template std::shared_ptr<rclcpp::Subscription<drdds::msg::ImuData>> rclcpp::Node::create_subscription<drdds::msg::ImuData, S10Bound<drdds::msg::ImuData, DdsInterface>>(
++    const std::string &, const rclcpp::QoS &, S10Bound<drdds::msg::ImuData, DdsInterface> &&,
++    const rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>> &,
++    rclcpp::Subscription<drdds::msg::ImuData>::MessageMemoryStrategyType::SharedPtr);
++#endif
++#if @S10_ROS_IDX@ == 2
++template std::shared_ptr<rclcpp::Subscription<drdds::msg::BatteryData>> rclcpp::Node::create_subscription<drdds::msg::BatteryData, S10Bound<drdds::msg::BatteryData, DdsInterface>>(
++    const std::string &, const rclcpp::QoS &, S10Bound<drdds::msg::BatteryData, DdsInterface> &&,
++    const rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>> &,
++    rclcpp::Subscription<drdds::msg::BatteryData>::MessageMemoryStrategyType::SharedPtr);
++#elif @S10_ROS_IDX@ == -1 && @S10_HARDWARE_EXTERNS@
++extern template std::shared_ptr<rclcpp::Subscription<drdds::msg::BatteryData>> rclcpp::Node::create_subscription<drdds::msg::BatteryData, S10Bound<drdds::msg::BatteryData, DdsInterface>>(
++    const std::string &, const rclcpp::QoS &, S10Bound<drdds::msg::BatteryData, DdsInterface> &&,
++    const rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>> &,
++    rclcpp::Subscription<drdds::msg::BatteryData>::MessageMemoryStrategyType::SharedPtr);
++#endif
++#if @S10_ROS_IDX@ == 3
++template std::shared_ptr<rclcpp::Subscription<drdds::msg::Steer>> rclcpp::Node::create_subscription<drdds::msg::Steer, S10Bound<drdds::msg::Steer, DdsCommandInterface>>(
++    const std::string &, const rclcpp::QoS &, S10Bound<drdds::msg::Steer, DdsCommandInterface> &&,
++    const rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>> &,
++    rclcpp::Subscription<drdds::msg::Steer>::MessageMemoryStrategyType::SharedPtr);
++#elif @S10_ROS_IDX@ == -1
++extern template std::shared_ptr<rclcpp::Subscription<drdds::msg::Steer>> rclcpp::Node::create_subscription<drdds::msg::Steer, S10Bound<drdds::msg::Steer, DdsCommandInterface>>(
++    const std::string &, const rclcpp::QoS &, S10Bound<drdds::msg::Steer, DdsCommandInterface> &&,
++    const rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>> &,
++    rclcpp::Subscription<drdds::msg::Steer>::MessageMemoryStrategyType::SharedPtr);
++#endif
++#if @S10_ROS_IDX@ == 4
++template std::shared_ptr<rclcpp::Subscription<std_msgs::msg::String>> rclcpp::Node::create_subscription<std_msgs::msg::String, S10Bound<std_msgs::msg::String, DdsCommandInterface>>(
++    const std::string &, const rclcpp::QoS &, S10Bound<std_msgs::msg::String, DdsCommandInterface> &&,
++    const rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>> &,
++    rclcpp::Subscription<std_msgs::msg::String>::MessageMemoryStrategyType::SharedPtr);
++#elif @S10_ROS_IDX@ == -1
++extern template std::shared_ptr<rclcpp::Subscription<std_msgs::msg::String>> rclcpp::Node::create_subscription<std_msgs::msg::String, S10Bound<std_msgs::msg::String, DdsCommandInterface>>(
++    const std::string &, const rclcpp::QoS &, S10Bound<std_msgs::msg::String, DdsCommandInterface> &&,
++    const rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>> &,
++    rclcpp::Subscription<std_msgs::msg::String>::MessageMemoryStrategyType::SharedPtr);
++#endif
++#if @S10_ROS_IDX@ == 5
++template std::shared_ptr<rclcpp::Publisher<drdds::msg::JointsDataCmd>>
++rclcpp::Node::create_publisher<drdds::msg::JointsDataCmd>(
++    const std::string &, const rclcpp::QoS &,
++    const rclcpp::PublisherOptionsWithAllocator<std::allocator<void>> &);
++#elif @S10_ROS_IDX@ == -1 && @S10_HARDWARE_EXTERNS@
++extern template std::shared_ptr<rclcpp::Publisher<drdds::msg::JointsDataCmd>>
++rclcpp::Node::create_publisher<drdds::msg::JointsDataCmd>(
++    const std::string &, const rclcpp::QoS &,
++    const rclcpp::PublisherOptionsWithAllocator<std::allocator<void>> &);
++#endif
+--- /dev/null
++++ b/src/S10_sdk_deploy/cmake/split.cmake
+@@ -0,0 +1,50 @@
++# Move the unmodified Eigen statements into a small translation unit. No
++# compiler launchers, new libraries, custom passes or depfile rewriting.
++find_package(Python3 REQUIRED COMPONENTS Interpreter)
++set(_script "${CMAKE_CURRENT_LIST_DIR}/gains.py")
++set(_source "${CMAKE_CURRENT_SOURCE_DIR}/run_policy/s10_policy_runner.hpp")
++set(_out "${CMAKE_CURRENT_BINARY_DIR}")
++set(_view "${_out}/s10_policy_runner.hpp")
++set(_unit "${_out}/gains.cpp")
++set(_state "${CMAKE_CURRENT_SOURCE_DIR}/state_machine/quadruped_wheel")
++set(_headers "${_out}/quadruped_wheel/qw_state_machine.hpp" "${_out}/quadruped_wheel/rl_control_state.hpp")
++set(_prep "${CMAKE_CURRENT_LIST_DIR}/outline.py")
++if(CMAKE_GENERATOR STREQUAL "Unix Makefiles")
++  # Make has no Ninja restat. Refresh all missing or changed files before
++  # scanning dependencies. Unchanged files keep their original timestamps.
++  add_custom_target(s10_refresh
++    COMMAND "${Python3_EXECUTABLE}" -B "${_script}" "${_source}" "${_out}"
++    COMMAND "${Python3_EXECUTABLE}" -B "${_prep}" "${_state}" "${_out}"
++    BYPRODUCTS "${_view}" "${_unit}" ${_headers} "${_out}/udp.cpp" "${_out}/policy.cpp"
++    VERBATIM)
++  add_dependencies(s10_main s10_refresh)
++else()
++add_custom_command(OUTPUT "${_view}" "${_unit}"
++  COMMAND "${Python3_EXECUTABLE}" -B "${_script}" "${_source}" "${_out}"
++  DEPENDS "${_source}" "${_script}" VERBATIM)
++add_custom_command(OUTPUT ${_headers} ${_sensor_unit} "${_out}/udp.cpp" "${_out}/policy.cpp"
++  COMMAND "${Python3_EXECUTABLE}" -B "${_prep}" "${_state}" "${_out}" ${_sensor_args}
++  DEPENDS "${_prep}" "${_script}" "${_state}/qw_state_machine.hpp" "${_state}/rl_control_state.hpp"
++  VERBATIM)
++endif()
++target_include_directories(s10_main BEFORE PRIVATE "${_out}")
++target_sources(s10_main PRIVATE "${_unit}" "${_view}")
++set_property(SOURCE main.cpp APPEND PROPERTY OBJECT_DEPENDS "${_view}")
++target_sources(s10_main PRIVATE ${_headers} "${_out}/udp.cpp" "${_out}/policy.cpp")
++set_property(SOURCE main.cpp APPEND PROPERTY OBJECT_DEPENDS ${_headers})
++# Build this PCH in the current tree. Only the three units that normally
++# start by including common_types.h (including through custom_types.h)
++# share it. The main file and ROS instantiations remain independent.
++target_precompile_headers(s10_main PRIVATE <common_types.h>)
++set_source_files_properties(main.cpp "${_out}/udp.cpp" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
++foreach(_n RANGE 0 5)
++  set_source_files_properties("${_out}/ros${_n}.cpp" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
++endforeach()
++if(CMAKE_GENERATOR STREQUAL "Unix Makefiles")
++  # Start JSON and the PCH together. Otherwise UDP can wait until the
++  # publisher has compiled, even though neither depends on the other.
++  get_target_property(_units s10_main SOURCES)
++  list(REMOVE_ITEM _units "${_out}/udp.cpp")
++  list(INSERT _units 1 "${_out}/udp.cpp")
++  set_property(TARGET s10_main PROPERTY SOURCES ${_units})
++endif()
+--- /dev/null
++++ b/src/S10_sdk_deploy/cmake/stage.cmake
+@@ -0,0 +1,79 @@
++# Let ament create its real SDK package files while the first clean configure
++# is waiting for C++ work. The SDK still owns installation through colcon.
++function(s10_stamp_package folder sdk ament_paths cmake_paths digest dependencies)
++  set(${digest} "" PARENT_SCOPE)
++  set(${dependencies} "" PARENT_SCOPE)
++  if(NOT EXISTS "${folder}/build.ninja" OR NOT EXISTS "${folder}/cmake_install.cmake")
++    return()
++  endif()
++  execute_process(COMMAND "${CMAKE_MAKE_PROGRAM}" -t query build.ninja
++    WORKING_DIRECTORY "${folder}" RESULT_VARIABLE status OUTPUT_VARIABLE query)
++  if(NOT status EQUAL 0 OR NOT query MATCHES "input: RERUN_CMAKE")
++    return()
++  endif()
++  string(REPLACE "\n" ";" lines "${query}")
++  set(inputs "${sdk}/cmake/stage.cmake" "${sdk}/cmake/package.cmake")
++  foreach(row IN LISTS lines)
++    if(row MATCHES "^    [|] (.+)$")
++      get_filename_component(input "${CMAKE_MATCH_1}" ABSOLUTE BASE_DIR "${folder}")
++      list(APPEND inputs "${input}")
++    endif()
++  endforeach()
++  foreach(required CMakeLists.txt package.xml)
++    if(NOT "${sdk}/${required}" IN_LIST inputs)
++      return()
++    endif()
++  endforeach()
++  file(GLOB_RECURSE exports LIST_DIRECTORIES false "${folder}/ament_cmake_*/*")
++  list(APPEND inputs "${folder}/build.ninja" "${folder}/cmake_install.cmake" ${exports})
++  list(REMOVE_DUPLICATES inputs)
++  list(SORT inputs)
++  set(key "${CMAKE_VERSION}|${CMAKE_INSTALL_PREFIX}|${CMAKE_MAKE_PROGRAM}|${sdk}|${ament_paths}|${cmake_paths}")
++  foreach(p IN LISTS inputs)
++    if(NOT EXISTS "${p}" OR IS_DIRECTORY "${p}")
++      return()
++    endif()
++    file(SHA256 "${p}" hash)
++    string(APPEND key "\n${p} ${hash}")
++  endforeach()
++  string(SHA256 key "${key}")
++  set(${digest} "${key}" PARENT_SCOPE)
++  set(${dependencies} "${inputs}" PARENT_SCOPE)
++endfunction()
++
++function(s10_prepare_package sdk)
++  set(folder "${CMAKE_BINARY_DIR}/.s10-package")
++  if(EXISTS "${folder}" OR NOT DEFINED ENV{AMENT_PREFIX_PATH} OR NOT DEFINED ENV{CMAKE_PREFIX_PATH})
++    return()
++  endif()
++  set(ament_paths "${CMAKE_INSTALL_PREFIX}:$ENV{AMENT_PREFIX_PATH}")
++  set(cmake_paths "${CMAKE_INSTALL_PREFIX}:$ENV{CMAKE_PREFIX_PATH}")
++  execute_process(COMMAND "${CMAKE_COMMAND}" -E env
++    "AMENT_PREFIX_PATH=${ament_paths}" "CMAKE_PREFIX_PATH=${cmake_paths}"
++    "${CMAKE_COMMAND}" -S "${sdk}" -B "${folder}" -G Ninja
++    "-DCMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}" "-DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}"
++    "-DCMAKE_INSTALL_PREFIX=${CMAKE_INSTALL_PREFIX}" "-DS10_STAGE_PACKAGE=${folder}"
++    RESULT_VARIABLE status)
++  if(status EQUAL 0)
++    s10_stamp_package("${folder}" "${sdk}" "${ament_paths}" "${cmake_paths}" stamp dependencies)
++    if(stamp)
++      file(WRITE "${folder}/ready" "${stamp}")
++      message(STATUS "Prepared ament package in this configure")
++    endif()
++  endif()
++endfunction()
++
++function(s10_package_ready peer ok)
++  set(${ok} FALSE PARENT_SCOPE)
++  set(folder "${peer}/.s10-package")
++  if(NOT EXISTS "${folder}/ready")
++    return()
++  endif()
++  file(READ "${folder}/ready" expected)
++  s10_stamp_package("${folder}" "${CMAKE_CURRENT_SOURCE_DIR}" "$ENV{AMENT_PREFIX_PATH}"
++    "$ENV{CMAKE_PREFIX_PATH}" actual dependencies)
++  if(actual AND expected STREQUAL actual)
++    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${dependencies} "${folder}/ready")
++    set(${ok} TRUE PARENT_SCOPE)
++  endif()
++endfunction()
+--- a/src/drdds/CMakeLists.txt
++++ b/src/drdds/CMakeLists.txt
+@@ -1,4 +1,94 @@
+ cmake_minimum_required(VERSION 3.5)
++# A local experiment only on a compiler invocation already configured for Clang modules.
++if(S10_JAZZY_JOINT AND S10_SPLIT_GAINS AND CMAKE_GENERATOR STREQUAL "Ninja"
++    AND "$ENV{CMAKE_BUILD_PARALLEL_LEVEL}" STREQUAL "16" AND "$ENV{ROS_DISTRO}" STREQUAL "jazzy"
++    AND "$ENV{CXXFLAGS}" MATCHES "-fmodules " AND CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
++  set(_maps "${CMAKE_CURRENT_SOURCE_DIR}/cmake/overlap.py")
++  execute_process(COMMAND python3 -B "${_maps}" modules WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
++    RESULT_VARIABLE _ready)
++  if(_ready EQUAL 0)
++    set(_s10_module_root "${CMAKE_BINARY_DIR}/.s10-modules")
++    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_maps}")
++    foreach(file base.hpp Math-first.hpp Node-first.hpp sdk.modulemap
++        side_A.hpp side_A.cpp side_B.hpp side_B.cpp side_C.hpp side_C.cpp
++        side_G.hpp side_H.hpp side_H.cpp side_I.hpp side_I.cpp side_P.hpp)
++      set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_s10_module_root}/${file}")
++    endforeach()
++  endif()
++endif()
++# A clean-build experiment for the audited ROS and Clang combination.
++# Up to eleven background jobs for the 16-way path. Only a managed UDP job may cross into Ninja at -j16.
++if(S10_JAZZY_JOINT AND S10_SPLIT_GAINS AND CMAKE_GENERATOR STREQUAL "Ninja"
++    AND CMAKE_VERSION VERSION_EQUAL "3.28.3" AND CMAKE_BUILD_TYPE STREQUAL "Release"
++    AND BUILD_PLATFORM STREQUAL "arm" AND "$ENV{ROS_DISTRO}" STREQUAL "jazzy"
++    AND "$ENV{CMAKE_BUILD_PARALLEL_LEVEL}" MATCHES "^([4-8]|16)$"
++    AND NOT CMAKE_TOOLCHAIN_FILE AND NOT CMAKE_UNITY_BUILD AND NOT CMAKE_DISABLE_PRECOMPILE_HEADERS
++    AND NOT DEFINED CMAKE_CXX_FLAGS AND NOT DEFINED CMAKE_CXX_FLAGS_RELEASE
++    AND NOT DEFINED CMAKE_CXX_COMPILER AND NOT DEFINED CMAKE_CXX_STANDARD
++    AND NOT AMENT_CMAKE_SYMLINK_INSTALL AND NOT EXISTS "${CMAKE_BINARY_DIR}/CMakeCache.txt"
++    AND NOT EXISTS "${CMAKE_BINARY_DIR}/s10" AND NOT EXISTS "${CMAKE_BINARY_DIR}/.s10-headers"
++    AND CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
++  set(_early "${CMAKE_CURRENT_SOURCE_DIR}/cmake/overlap.py")
++  execute_process(COMMAND python3 -B "${_early}" start ${CMAKE_CXX_COMPILER_LAUNCHER}
++    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}" RESULT_VARIABLE _started)
++  if(_started EQUAL 0)
++    message(STATUS "Generating both PCHs during this configure")
++    function(s10_join_headers)
++      set(_end join)
++      if(_s10_module_root AND TARGET s10_standard AND TARGET s10_main AND TARGET s10_ros
++          AND EXISTS "${CMAKE_BINARY_DIR}/.s10-headers/managed")
++        set(_end transfer)
++        set(_gate "${CMAKE_BINARY_DIR}/.s10-headers/admitted")
++        add_custom_command(OUTPUT "${_gate}" COMMAND python3 -B "${_early}" admit
++          WORKING_DIRECTORY "${CMAKE_BINARY_DIR}" VERBATIM
++          COMMENT "Accounting for the independent UDP compiler")
++        add_custom_target(s10_udp_accounted DEPENDS "${_gate}")
++        # Allow outline, drivers, the math group and generators to start.
++        # Hold message objects and all nine large ROS jobs until the UDP
++        # launcher has a Ninja slot or the current producer has finished.
++        add_dependencies(s10_ros s10_udp_accounted)
++        get_property(_local DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
++        foreach(_target IN LISTS _local)
++          get_target_property(_kind "${_target}" TYPE)
++          if(_kind MATCHES "^(SHARED_LIBRARY|STATIC_LIBRARY|MODULE_LIBRARY|OBJECT_LIBRARY|EXECUTABLE)$")
++            add_dependencies("${_target}" s10_udp_accounted)
++          endif()
++        endforeach()
++      endif()
++      execute_process(COMMAND python3 -B "${_early}" ${_end}
++        WORKING_DIRECTORY "${CMAKE_BINARY_DIR}" COMMAND_ERROR_IS_FATAL ANY)
++      if(TARGET s10_standard AND TARGET s10_main)
++        # Instantiate in the PCH only. Object compile options stay unchanged.
++        set_property(TARGET s10_standard PROPERTY PCH_INSTANTIATE_TEMPLATES ON)
++        # Avoid an interpreter for ordinary C++ objects, especially gains.cpp.
++        set(_dispatch "${CMAKE_BINARY_DIR}/.s10-headers/dispatch")
++        file(WRITE "${_dispatch}" [=[
++entry="$1"
++shift
++for arg do
++  case "$arg" in
++    */s10/udp.cpp) exec python3 -B "$entry" udp "$@" ;;
++  esac
++  if [ "$arg" = "-emit-pch" ]; then
++    exec python3 -B "$entry" accept "$@"
++  fi
++done
++exec "$@"
++]=])
++        # Unmatched commands fall through to the real compiler.
++        if(TARGET interface AND "$ENV{CMAKE_BUILD_PARALLEL_LEVEL}" MATCHES "^(8|16)$")
++          set_property(TARGET interface PROPERTY CXX_COMPILER_LAUNCHER
++            "python3;-B;${_early};gamepad" ${CMAKE_CXX_COMPILER_LAUNCHER})
++        endif()
++        foreach(_t s10_standard s10_main)
++          set_property(TARGET ${_t} PROPERTY CXX_COMPILER_LAUNCHER
++            "/bin/sh;${_dispatch};${_early}" ${CMAKE_CXX_COMPILER_LAUNCHER})
++        endforeach()
++      endif()
++    endfunction()
++    cmake_language(DEFER CALL s10_join_headers)
++  endif()
++endif()
+ project(drdds)
+ 
+ # Default to C99
+@@ -20,6 +110,14 @@
+ endif()
+ 
+ find_package(ament_cmake REQUIRED)
++if(BUILD_PLATFORM STREQUAL "arm" AND "$ENV{ROS_DISTRO}" STREQUAL "jazzy"
++   AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.22
++   AND CMAKE_GENERATOR MATCHES "^(Ninja|Unix Makefiles)$"
++   AND (NOT CMAKE_BUILD_TYPE OR CMAKE_BUILD_TYPE STREQUAL "Release")
++   AND NOT CMAKE_TOOLCHAIN_FILE AND NOT AMENT_CMAKE_SYMLINK_INSTALL)
++  set(_s10_jazzy TRUE)
++  list(PREPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/jazzy")
++endif()
+ find_package(rosidl_default_generators REQUIRED)
+ find_package(geometry_msgs REQUIRED)
+ find_package(std_msgs REQUIRED)
+@@ -31,12 +129,67 @@
+ file(GLOB_RECURSE SRV_FILES RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/srv" "srv/*.srv")
+ list(TRANSFORM SRV_FILES PREPEND "srv/")
+ 
++if(_s10_jazzy)
++  include(cmake/parallel.cmake)
++  if(S10_JAZZY_JOINT AND CMAKE_GENERATOR STREQUAL "Ninja")
++    include(cmake/paths.cmake)
++  endif()
++endif()
++
+ rosidl_generate_interfaces(${PROJECT_NAME}
+   ${MSG_FILES}
+   ${SRV_FILES}
+   DEPENDENCIES geometry_msgs std_msgs sensor_msgs
+ )
+ 
++# At this point rosidl_adapter has written the actual IDL for this configure.
++if(_early AND _started EQUAL 0 AND EXISTS "${CMAKE_BINARY_DIR}/rosidl_generator_type_description__arguments.json"
++    AND EXISTS "${CMAKE_BINARY_DIR}/s10_rosidl_generator_type_description.py")
++  file(TOUCH "${CMAKE_BINARY_DIR}/.s10-headers/idl-ready")
++endif()
++unset(_s10_paths_active)
++
++if(_s10_py_dir)
++  set(rosidl_generator_py_DIR "${_s10_py_dir}")
++endif()
++
+ ament_export_dependencies(rosidl_default_runtime)
+ ament_package()
+ 
++
++if(_s10_jazzy)
++  include(cmake/s10_jazzy.cmake)
++  get_filename_component(_s10_sdk "${CMAKE_CURRENT_SOURCE_DIR}/../S10_sdk_deploy" REALPATH)
++  if(EXISTS "${_s10_sdk}/cmake/joint.cmake")
++    include("${_s10_sdk}/cmake/joint.cmake")
++    s10_joint_enabled(_s10_eligible)
++    if(_s10_eligible)
++      set(_s10_subproject TRUE)
++      add_subdirectory("${_s10_sdk}" s10)
++      if(_early AND _started EQUAL 0 AND _s10_module_root
++          AND "$ENV{CMAKE_BUILD_PARALLEL_LEVEL}" STREQUAL "16")
++        include("${_s10_sdk}/cmake/stage.cmake")
++        s10_prepare_package("${_s10_sdk}")
++      endif()
++    endif()
++  endif()
++endif()
++if(NOT TARGET s10_main AND EXISTS "${CMAKE_BINARY_DIR}/s10/application.id")
++  file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/s10/application.id" CONTENT "off")
++endif()
++
++# Bound small auxiliary object compilations in the joint Ninja graph.
++# The C++ message generator, prepared headers, main and ROS instances
++# can start as soon as the required inputs and jobs are available.
++if(TARGET s10_ros AND CMAKE_GENERATOR STREQUAL "Ninja")
++  set_property(GLOBAL APPEND PROPERTY JOB_POOLS s10_auxiliary=3 s10_gamepad=1)
++  set_property(TARGET interface PROPERTY JOB_POOL_COMPILE s10_gamepad)
++  set_target_properties(drdds__rosidl_generator_c
++    drdds__rosidl_typesupport_fastrtps_c drdds__rosidl_typesupport_fastrtps_cpp
++    PROPERTIES JOB_POOL_COMPILE s10_auxiliary)
++endif()
++if(TARGET s10_standard AND TARGET s10_main AND CMAKE_GENERATOR STREQUAL "Ninja")
++  # These short jobs can start together with the ROS factory units on a wide host.
++  set_property(GLOBAL APPEND PROPERTY JOB_POOLS s10_math=3)
++  set_property(TARGET s10_main PROPERTY JOB_POOL_COMPILE s10_math)
++endif()
+--- /dev/null
++++ b/src/drdds/cmake/jazzy/FindPython3.cmake
+@@ -0,0 +1,16 @@
++# rosidl in Jazzy asks for Interpreter once per backend. Reuse only the
++# current configuration's resolved system interpreter and its real properties.
++# Development, NumPy, version and non-default requests always use FindPython3.
++if(Python3_FIND_COMPONENTS STREQUAL "Interpreter" AND NOT Python3_FIND_VERSION
++   AND Python3_Interpreter_FOUND AND Python3_VERSION AND TARGET Python3::Interpreter
++   AND Python3_EXECUTABLE STREQUAL "/usr/bin/python3"
++   AND NOT DEFINED Python3_ROOT_DIR AND NOT DEFINED ENV{Python3_ROOT_DIR}
++   AND NOT DEFINED ENV{VIRTUAL_ENV} AND NOT DEFINED ENV{CONDA_PREFIX}
++   AND NOT DEFINED Python3_FIND_ABI AND NOT DEFINED Python3_FIND_IMPLEMENTATIONS)
++  get_target_property(_s10_python_path Python3::Interpreter IMPORTED_LOCATION)
++  if(_s10_python_path STREQUAL Python3_EXECUTABLE)
++    set(Python3_FOUND TRUE)
++    return()
++  endif()
++endif()
++include("${CMAKE_ROOT}/Modules/FindPython3.cmake")
+--- /dev/null
++++ b/src/drdds/cmake/overlap.py
+@@ -0,0 +1,437 @@
++"""Overlap the two independent headers with the first, clean CMake configure."""
++from pathlib import Path
++import fcntl
++import hashlib
++import json
++import os
++import select
++import shutil
++import signal
++import subprocess as sp
++import sys
++import time
++
++state = Path('.s10-headers')
++compiler = 'aarch64-linux-gnu-g++'
++cache = Path.cwd().parent / 'clang-cache'
++module_flags = '-pipe -fmodules -fcxx-modules -fno-implicit-module-maps -fimplicit-modules -fmodules-cache-path=' + str(cache)
++cxxflags = os.environ.get('CXXFLAGS', '')
++sdk = Path(__file__).resolve().parents[2] / 'S10_sdk_deploy'
++heads = {'s10_standard': 'rclcpp/node.hpp', 's10_main': 'common_types.h'}
++# Narrow prediction only. CMake's eventual launch command must agree verbatim.
++includes = '''include/types include/utils interface/robot interface/user_command
++interface/network state_machine run_policy third_party/eigen third_party/gamepad/include
++third_party/onnxruntime/arm/include'''.split()
++packages = '''rclcpp std_msgs builtin_interfaces rosidl_runtime_c rcutils rosidl_typesupport_interface
++fastcdr rosidl_runtime_cpp rosidl_typesupport_fastrtps_cpp rmw rosidl_dynamic_typesupport
++rosidl_typesupport_fastrtps_c rosidl_typesupport_introspection_c rosidl_typesupport_introspection_cpp
++libstatistics_collector rcl rcl_interfaces service_msgs rcl_logging_interface rcl_yaml_param_parser
++type_description_interfaces rcpputils statistics_msgs rosgraph_msgs rosidl_typesupport_cpp
++rosidl_typesupport_c tracetools'''.split()
++
++directory = Path('.s10-modules').absolute()
++using_maps = (cxxflags == module_flags and os.environ.get('CMAKE_BUILD_PARALLEL_LEVEL')=='16')
++map_option = '-fmodule-map-file='+str(directory/'sdk.modulemap')
++common = 'algorithm array bit cctype cerrno chrono clocale cmath cstddef cstdint cstdio cstdlib cstring ctime cwchar cwctype exception functional initializer_list iomanip ios iosfwd iostream istream limits locale map memory new ostream ratio sstream stdexcept streambuf string string_view system_error thread tuple type_traits typeinfo unordered_map utility vector'
++
++requests={'A': ('get_parameters','set_parameters_atomically'),
++          'B': ('get_parameter_types','list_parameters'),
++          'C': ('set_parameters','describe_parameters')}
++
++def module_inputs():
++    """Source inputs only. All PCM files are produced by this build's Clang jobs."""
++    if not using_maps:
++        return 2
++    directory.mkdir(mode=0o700,exist_ok=True)
++    def write(name,text):
++        path=directory/name
++        if not path.is_file() or path.read_text()!=text:
++            path.write_text(text)
++    # Import each standard header once, grouped by its dependencies.
++    streams = 'iomanip ios iosfwd iostream istream locale ostream sstream streambuf string string_view system_error stdexcept'.split()
++    containers = 'algorithm functional map memory unordered_map vector'.split()
++    rest = [h for h in common.split() if h not in streams and h not in containers]
++    if sorted(streams+containers+rest) != sorted(common.split()):
++        return 2
++    groups = {'G':streams, 'H':containers, 'I':rest}
++    lines=['module S10Base [system] { header "'+str(directory/'base.hpp')+'" export * }']
++    base='#pragma once\n'
++    for key,headers in groups.items():
++        name='side_'+key+'.hpp'
++        write(name,''.join('#include <'+h+'>\n' for h in headers))
++        base+='#include "'+name+'"\n'
++        lines.append('module S10_'+key+' [system] { header "'+str(directory/name)+'" export * }')
++        if key!='G':
++            write('side_'+key+'.cpp','#include "'+name+'"\n')
++    write('base.hpp',base)
++    for name,path in [('Math',sdk/'include/types/common_types.h'),('Node',Path('/opt/ros/jazzy/include/rclcpp/rclcpp/node.hpp'))]:
++        if not path.is_file():
++            return 2
++        hdr=name+'-first.hpp'
++        write(hdr,'#include "base.hpp"\n')
++        lines.append('module S10'+name+' { header "'+str(directory/hdr)+'" header "'+str(path)+'" export * }')
++    # Only instantiate the nested types used in parameter_client.hpp and
++    # parameter_service.hpp. Keep every original ROS definition and header.
++    for key, services in requests.items():
++        stem='side_'+key
++        body=['#include "base.hpp"', '#include <rclcpp/client.hpp>', '#include <rclcpp/service.hpp>']
++        files=[directory/(stem+'.hpp')]
++        for api in services:
++            file=Path('/opt/ros/jazzy/include/rcl_interfaces/rcl_interfaces/srv')/(api+'.hpp')
++            if not file.is_file():
++                return 2
++            files.append(file)
++            body.append('#include <rcl_interfaces/srv/'+api+'.hpp>')
++            kind=''.join(word.capitalize() for word in api.split('_'))
++            for role in ('Client','Service'):
++                body.append('static_assert(sizeof(rclcpp::'+role+'<rcl_interfaces::srv::'+kind+'>::SharedPtr) > 0);')
++        write(stem+'.hpp','\n'.join(body)+'\n')
++        write(stem+'.cpp','#include <rcl_interfaces/srv/'+services[0]+'.hpp>\n')
++        lines.append('module S10_'+key+' { '+''.join('header "'+str(h)+'" ' for h in files)+'export * }')
++    # Only the hardware and publisher objects use this generated message.
++    # Both run after ROSIDL has produced the real header in this build.
++    pub = Path.cwd()/'rosidl_generator_cpp/drdds/msg/joints_data_cmd.hpp'
++    write('side_P.hpp', '#include "base.hpp"\n#include <rclcpp/node.hpp>\n'
++          '#include <drdds/msg/joints_data_cmd.hpp>\n'
++          'static_assert(sizeof(rclcpp::Publisher<drdds::msg::JointsDataCmd>::SharedPtr) > 0);\n')
++    lines.append('module S10_P { header "'+str(directory/'side_P.hpp')+'" header "'+str(pub)+'" export * }')
++    write('sdk.modulemap','\n'.join(lines)+'\n')
++    return 0
++
++def command(target, launcher):
++    stem = 's10/CMakeFiles/' + target + '.dir/cmake_pch.hxx'
++    path = Path(stem).absolute()
++    path.parent.mkdir(parents=True, exist_ok=True)
++    comment = '/* generated by CMake */\n'
++    path.write_text(comment + '\n#pragma clang system_header\n#ifdef __cplusplus\n#include <' +
++                    heads[target] + '>\n#endif // __cplusplus\n')
++    Path(stem + '.cxx').write_text(comment)
++    flags = [*launcher, compiler, '-DDEFAULT_RMW_IMPLEMENTATION=rmw_fastrtps_cpp',
++             '-DFASTCDR_DYN_LINK', '-I' + str(Path('s10').absolute())]
++    flags += ['-I'+str(sdk/p) for p in includes]
++    for package in packages:
++        flags.extend(['-isystem', '/opt/ros/jazzy/include/' + package])
++    flags += cxxflags.split() + '-O3 -DNDEBUG -std=gnu++17 -w -fPIC'.split()
++    if using_maps and target in heads:
++        flags += [map_option,'-include',str(directory/'base.hpp')]
++    flags.append('-Winvalid-pch')
++    flags += ['-fpch-instantiate-templates']
++    out = stem + '.pch'
++    return flags + ['-Xclang', '-emit-pch', '-Xclang', '-include', '-Xclang', str(path),
++                    '-x', 'c++-header', '-MD', '-MT', out, '-MF', out + '.d',
++                    '-o', out, '-c', str(path) + '.cxx']
++
++devices = ('gamepad', 'retroid_gamepad', 'skydroid_gamepad', 'udp_receiver')
++
++def gamepad(name, launcher):
++    source=sdk/'third_party/gamepad/src'/(name+'.cpp')
++    out='s10/interface/CMakeFiles/interface.dir'+str(source)+'.o'
++    Path(out).parent.mkdir(parents=True, exist_ok=True)
++    flags=[*launcher,compiler]+['-I'+str(sdk/p) for p in includes]
++    flags+=['-I'+str(sdk)+'/interface/./'+p for p in ['robot','user_command']]
++    return flags+cxxflags.split()+['-O3','-DNDEBUG','-std=gnu++17','-w','-w','-fPIC',
++                  '-MD','-MT',out,'-MF',out+'.d','-o',out,'-c',str(source)]
++
++def digest(path):
++    return hashlib.sha256(path.read_bytes()).hexdigest()
++
++def accept_object(args,udp=False):
++    tag=Path(args[-1]).stem
++    if udp:
++        if tag!='udp' or not (state/'udp-enabled').is_file():os.execvp(args[0],args)
++        if not (state/'claimed').exists():
++            (state/'claimed').write_text(str(time.time_ns()))
++        if join():return 1
++    elif tag not in devices:
++        os.execvp(args[0],args)
++    meta=state/(tag+'.json')
++    dep=state/(tag+'.dep')
++    staged=state/(tag+'.pending')
++    if staged.exists() and meta.is_file():
++        try:
++            data=json.loads(meta.read_text())
++            path=shutil.which(compiler)
++            if (data['args']==args and (not udp or data['producer']==staging_command(args)) and path==data['path'] and Path(path).stat().st_mtime_ns<=data['start']
++                    and data['hash']==digest(staged) and data['dependencies']==digest(dep)):
++                # Re-query dependencies to catch newly shadowing headers too.
++                scan=[compiler]+args[args.index(compiler)+1:args.index('-MD')]
++                scan+=['-E','-M','-MT',args[-3],args[-1]]
++                fresh=sp.check_output(scan)
++                inputs=fresh.decode().replace(chr(92)+chr(10),' ').split()[1:]
++                if (inputs and fresh.split()==dep.read_bytes().split()
++                    and all(max(x.st_mtime_ns,x.st_ctime_ns)<=data['start']
++                            for x in (Path(p).stat() for p in inputs))):
++                    dep.replace(args[-5])
++                    staged.replace(args[-3])
++                    print('Verified same-configure UDP' if udp else 'Verified same-configure object',tag,flush=True)
++                    return 0
++        except (OSError,ValueError,KeyError,sp.CalledProcessError):
++            pass
++        print('Changed UDP inputs or output' if udp else 'Changed gamepad inputs or output',tag,flush=True)
++        staged.unlink(missing_ok=True)
++        dep.unlink(missing_ok=True)
++    os.execvp(args[0],args)
++
++def build_owner():
++    # Only transfer ownership from CMake to an enclosing colcon process.
++    # With standalone configure, wait for all producers before returning.
++    child=os.getppid()
++    try:
++        for _ in range(4):
++            proc=Path('/proc')/str(child)
++            pid=int((proc/'stat').read_text().split(') ',1)[1].split()[1])
++            if pid<2:break
++            parent=Path('/proc')/str(pid)
++            fd=os.pidfd_open(pid)
++            if (parent/'comm').read_text().strip()=='colcon':
++                return fd
++            os.close(fd)
++            child=pid
++    except (IndexError,OSError,ValueError):
++        pass
++    return None
++
++
++def udp_command(flags):
++    output='s10/CMakeFiles/s10_main.dir/udp.cpp.o'
++    source=str(Path('s10/udp.cpp').absolute())
++    assert using_maps and flags[flags.index(map_option):flags.index('-Winvalid-pch')]==[map_option,'-include',str(directory/'base.hpp')]
++    return flags[:flags.index(map_option)]+['-include','common_types.h',
++            '-MD','-MT',output,'-MF',output+'.d','-o',output,'-c',source]
++
++def staging_command(args):
++    # Never expose either compiler output to Ninja before receipt validation.
++    actual=list(args)
++    actual[-3]=str(state/'udp.building')
++    actual[-5]=str(state/'udp.building.d')
++    return actual
++
++def prepare_udp():
++    out=state/'parts'
++    out.mkdir()
++    sp.run([sys.executable,'-B',sdk/'cmake/outline.py',
++            sdk/'state_machine/quadruped_wheel',out,'--hardware','--dds'],check=True)
++    (out/'udp.cpp').replace('s10/udp.cpp')
++    shutil.rmtree(out)
++
++def run(jobs, owner, launcher, outer):
++    guard = select.poll()
++    guard.register(owner, select.POLLIN)
++    pending = {}
++    offered=False
++    try:
++        for tag, args in jobs.items():
++            begin = time.time_ns()
++            process = sp.Popen(args, start_new_session=True)
++            pending[tag] = process, begin
++        if (state/'udp-enabled').exists():
++            prepare_udp()
++            args=jobs['udp']=udp_command(jobs['s10_main'])
++            begin=time.time_ns()
++            pending['udp']=sp.Popen(staging_command(args),start_new_session=True),begin
++        # Start at most two independent driver jobs beside the two PCHs.
++        queue=[]
++        if (os.environ.get('CMAKE_BUILD_PARALLEL_LEVEL') in ('8','16') and not launcher
++            and all((sdk/'third_party/gamepad/src'/(n+'.cpp')).is_file() for n in devices)):
++            queue=list(devices)
++        # One additional slot becomes available when the adapter finishes.
++        seed = None
++        while pending or queue:
++            while queue and sum(tag in devices for tag in pending)<2:
++                tag=queue.pop(0)
++                jobs[tag]=gamepad(tag,launcher)
++                begin=time.time_ns()
++                pending[tag]=sp.Popen(jobs[tag],start_new_session=True),begin
++            if seed is None and (state/'idl-ready').exists():
++                seed = 'idl'
++                jobs[seed]=['/usr/bin/python3','-B','s10_rosidl_generator_type_description.py','--parse-current-idl']
++                begin = time.time_ns()
++                pending[seed] = sp.Popen(jobs[seed],start_new_session=True),begin
++            # No producer other than UDP may outlive configure. The Ninja
++            # launcher claims its own slot before the other heavy jobs open.
++            if (not offered and outer is not None and not queue and seed is not None
++                    and set(pending)<={'udp'}):
++                guard.unregister(owner)
++                guard.register(outer,select.POLLIN)
++                offered=True
++                (state/'offer').touch()
++            if guard.poll(10):
++                raise RuntimeError('owning build terminated')
++            for tag, (process, begin) in list(pending.items()):
++                if process.poll() is None:
++                    continue
++                del pending[tag]
++                if process.returncode:
++                    raise RuntimeError('early header compiler returned '+str(process.returncode))
++                args = jobs[tag]
++                if tag.startswith('side_'):
++                    (state/(tag+'.json')).write_text(json.dumps(dict(start=begin,stop=time.time_ns(),args=args)))
++                    continue
++                if tag==seed:
++                    (state/'idl.json').write_text(json.dumps(dict(start=begin,stop=time.time_ns(),args=args)))
++                    continue
++                output = Path((staging_command(args) if tag=='udp' else args)[-3])
++                output.rename(state/(tag+'.pending'))
++                Path(str(output)+'.d').rename(state/(tag+'.dep'))
++                data=dict(start=begin,stop=time.time_ns(),args=args,path=shutil.which(compiler))
++                if using_maps and tag in heads:
++                    # Module files are generated inputs. Verify their path, timestamp and content.
++                    paths = (state/(tag+'.dep')).read_text().replace(chr(92)+chr(10),' ').split()[1:]
++                    pcm=[Path(x) for x in paths if x.endswith('.pcm')]
++                    expected='S10Node' if tag=='s10_standard' else 'S10Math'
++                    if (len(pcm)!=5 or any(cache not in x.resolve().parents for x in pcm)
++                            or {x.name.split('-',1)[0] for x in pcm}!={'S10Base','S10_G','S10_H','S10_I',expected}):
++                        raise RuntimeError('unexpected Clang module dependency')
++                    data['pcm']={str(x):[digest(x),x.stat().st_mtime_ns] for x in pcm}
++                    data['hash']=digest(state/(tag+'.pending'))
++                if tag=='udp':
++                    data['producer']=staging_command(args)
++                if tag in devices or tag=='udp':
++                    data.update(hash=digest(state/(tag+'.pending')),dependencies=digest(state/(tag+'.dep')))
++                (state/(tag+'.json')).write_text(json.dumps(data,indent=2))
++        (state/'finished').touch()
++    finally:
++        for process,_ in pending.values():
++            if process.poll() is None:
++                try:os.killpg(process.pid, signal.SIGTERM)
++                except ProcessLookupError:pass
++            process.wait()
++
++def start(launcher):
++    if (cxxflags not in ('-pipe',module_flags) or os.environ.get('CXX') != compiler
++            or not hasattr(os,'pidfd_open') or not (sdk/'include/types/common_types.h').exists()
++            or not Path('/opt/ros/jazzy/include/rclcpp/rclcpp/node.hpp').exists()
++            or not shutil.which(compiler) or len(launcher)>1):
++        return 2
++    if b'clang version 14.0.0' not in sp.check_output([compiler,'--version']):
++        return 2
++    try:
++        owner = os.pidfd_open(os.getppid())
++    except OSError:
++        return 2
++    state.mkdir(mode=0o700)
++    jobs = {tag:command(tag,launcher) for tag in heads}
++    if using_maps:
++        # The first import builds G. Two syntax jobs prepare H and I while
++        # G is compiling. Neither job may include the aggregate header.
++        flags=jobs['s10_standard']
++        for key in [*requests, 'H', 'I']:
++            tag='side_'+key
++            opts=flags[:flags.index('-Winvalid-pch')]
++            if key in ('H','I'):
++                if opts[-2:]!=['-include',str(directory/'base.hpp')]:
++                    return 2
++                opts=opts[:-2]
++            jobs[tag]=opts+[
++                '-MD','-MT',tag,'-MF',str(state/(tag+'.dep')),'-fsyntax-only',str(directory/(tag+'.cpp'))]
++    lock = (state/'running').open('w')
++    fcntl.flock(lock,fcntl.LOCK_EX)
++    sys.stdout.flush()
++    outer=None
++    if using_maps and not launcher and (sdk/'cmake/outline.py').is_file():
++        (state/'udp-enabled').touch()
++        outer=build_owner()
++        if outer is not None:(state/'managed').touch()
++    if os.fork():
++        return 0
++    os.setsid()
++    with open(os.devnull) as null, (state/'output').open('w') as log:
++        os.dup2(null.fileno(),0)
++        os.dup2(log.fileno(),1)
++        os.dup2(log.fileno(),2)
++    run(jobs, owner, launcher, outer)
++    return 0
++
++def join():
++    with (state/'running').open() as lock:
++        fcntl.flock(lock,fcntl.LOCK_SH)
++    print((state/'output').read_text(),end='')
++    return 0 if (state/'finished').is_file() else 1
++
++def transfer():
++    with (state/'running').open() as lock:
++        while not (state/'offer').exists():
++            try:
++                fcntl.flock(lock,fcntl.LOCK_SH|fcntl.LOCK_NB)
++                return join()
++            except BlockingIOError:
++                time.sleep(.005)
++        (state/'transfer').write_text(str(time.time_ns()))
++        return 0
++
++def admit():
++    # Small generators and the math group do not depend on this command.
++    # A narrow build omitting UDP can proceed once the producer finishes.
++    with (state/'running').open() as lock:
++        while not (state/'claimed').exists():
++            try:
++                fcntl.flock(lock,fcntl.LOCK_SH|fcntl.LOCK_NB)
++                if not (state/'finished').exists():return 1
++                break
++            except BlockingIOError:
++                time.sleep(.005)
++    (state/'admitted').write_text(str(time.time_ns()))
++    return 0
++
++def accept(args):
++    if '-emit-pch' in args:
++        for tag in heads:
++            meta = state/(tag+'.json')
++            staged = state/(tag+'.pending')
++            if not staged.exists() or not meta.is_file():continue
++            data=json.loads(meta.read_text())
++            if args != data['args'] or data['path'] != shutil.which(compiler):
++                continue
++            if Path(data['path']).stat().st_mtime_ns > data['start']:
++                continue
++            dep = state/(tag+'.dep')
++            # A changed source can cause -M to refresh the PCM. Reject stale
++            # inputs before scanning as well as checking them again afterward.
++            if data.get('pcm'):
++                files=dep.read_text().replace(chr(92)+chr(10),' ').split()[1:]
++                if any(not Path(f).is_file() or Path(f).stat().st_mtime_ns>data['start']
++                       for f in files if f not in data['pcm']):
++                    print('Changed input for',tag,flush=True)
++                    continue
++            index = args.index('-emit-pch')
++            scan = [compiler]+args[args.index(compiler)+1:index-1]+args[index+1:args.index('-MD')]
++            if data.get('pcm'):
++                scan += ['-Xclang','-module-file-deps']
++            scan += ['-E','-M','-MT',args[-3],args[-1]]
++            fresh = sp.check_output(scan)
++            if fresh.split()!=dep.read_bytes().split():
++                print('Changed dependency list for',tag,flush=True)
++                continue
++            paths = fresh.decode().replace(chr(92)+chr(10),' ').split()[1:]
++            built=data.get('pcm',{})
++            if built:
++                if (not using_maps or tag not in heads or digest(staged)!=data['hash']
++                        or set(built)!={x for x in paths if x.endswith('.pcm')}
++                        or any(cache not in Path(x).resolve().parents
++                            or not data['start']<=mtime<=data['stop']
++                            or Path(x).stat().st_mtime_ns!=mtime
++                            or digest(Path(x))!=value for x,(value,mtime) in built.items())):
++                    continue
++            if not paths or any(Path(p).stat().st_mtime_ns > data['start'] for p in paths if p not in built):
++                print('Changed input for',tag,flush=True)
++                continue
++            dep.replace(args[-5])
++            staged.replace(args[-3])
++            print('Verified same-configure PCH',tag,flush=True)
++            return 0
++        # Never offer a rejected header to a subsequent invocation.
++        for tag in heads:
++            if 's10/CMakeFiles/'+tag+'.dir/cmake_pch.hxx.pch' in args:
++                (state/(tag+'.pending')).unlink(missing_ok=True)
++                (state/(tag+'.dep')).unlink(missing_ok=True)
++        print('Regenerating PCH from the final CMake command',flush=True)
++    os.execvp(args[0],args)
++
++if __name__=='__main__':
++    mode=sys.argv[1]
++    if mode=='modules':sys.exit(module_inputs())
++    if mode=='gamepad':sys.exit(accept_object(sys.argv[2:]))
++    if mode=='udp':sys.exit(accept_object(sys.argv[2:],True))
++    if mode=='admit':sys.exit(admit())
++    if mode=='transfer':sys.exit(transfer())
++    sys.exit(start(sys.argv[2:]) if mode=='start' else join() if mode=='join' else accept(sys.argv[2:]))
+--- /dev/null
++++ b/src/drdds/cmake/parallel.cmake
+@@ -0,0 +1,35 @@
++if(_s10_jazzy)
++  # Keep the installed ROS parser, templates, generator arguments and diagnostics.
++  foreach(backend generator_type_description generator_c generator_cpp generator_py generator_rs
++      typesupport_c typesupport_cpp typesupport_fastrtps_c typesupport_fastrtps_cpp
++      typesupport_introspection_c typesupport_introspection_cpp)
++    set(pkg "rosidl_${backend}")
++    if(EXISTS "${${pkg}_BIN}")
++      set(_s10_generator "${${pkg}_BIN}")
++      list(APPEND ${pkg}_GENERATOR_FILES "${_s10_generator}")
++      set(${pkg}_BIN "${CMAKE_CURRENT_BINARY_DIR}/s10_${pkg}.py")
++      configure_file(cmake/s10_jazzy_generator.py.in "${${pkg}_BIN}" @ONLY)
++    endif()
++  endforeach()
++endif()
++
++# ROS waits for all libraries before it generates Python bindings.
++# For drdds the IDLs are real configure-time outputs (no generated actions).
++# Retain the complete file dependency list. Only remove the redundant target
++# dependency for the known rule and only in this private build directory.
++if(EXISTS "${rosidl_generator_py_DIR}/custom_command.cmake" AND
++   EXISTS "${rosidl_generator_py_DIR}/rosidl_generator_py_generate_interfaces.cmake")
++  set(_s10_rule "${rosidl_generator_py_DIR}/custom_command.cmake")
++  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_s10_rule}")
++  file(READ "${_s10_rule}" _s10_command)
++  string(REPLACE [[DEPENDS ${target_dependencies} ${rosidl_generate_interfaces_TARGET}]]
++                 [[DEPENDS ${target_dependencies} ${rosidl_generate_interfaces_ABS_IDL_FILES}]]
++                 _s10_early "${_s10_command}")
++  if(NOT _s10_early STREQUAL _s10_command)
++    set(_s10_py_dir "${rosidl_generator_py_DIR}")
++    set(rosidl_generator_py_DIR "${CMAKE_CURRENT_BINARY_DIR}/s10_py_rule")
++    configure_file("${_s10_py_dir}/rosidl_generator_py_generate_interfaces.cmake"
++                   "${rosidl_generator_py_DIR}/rosidl_generator_py_generate_interfaces.cmake" COPYONLY)
++    file(WRITE "${rosidl_generator_py_DIR}/custom_command.cmake" "${_s10_early}")
++  endif()
++endif()
+--- /dev/null
++++ b/src/drdds/cmake/paths.cmake
+@@ -0,0 +1,14 @@
++# Only normalize known absolute ROS package paths in the interface pass.
++# Other inputs retain ament's validation and path handling.
++if(COMMAND normalize_path AND NOT COMMAND _normalize_path)
++  function(normalize_path var path)
++    if(_s10_paths_active AND ARGC EQUAL 2 AND
++       path MATCHES "^/opt/ros/jazzy/share/[a-zA-Z0-9_]+/cmake/[.][.](/[.][.]/[.][.])?(/[a-zA-Z0-9_][-a-zA-Z0-9_.+]*)+$")
++      cmake_path(NORMAL_PATH path OUTPUT_VARIABLE answer)
++    else()
++      _normalize_path(answer "${path}" ${ARGN})
++    endif()
++    set("${var}" "${answer}" PARENT_SCOPE)
++  endfunction()
++  set(_s10_paths_active TRUE)
++endif()
+--- /dev/null
++++ b/src/drdds/cmake/s10_jazzy.cmake
+@@ -0,0 +1,39 @@
++# All generators, typesupport libraries and their installs stay in the rosidl graph.
++foreach(backend generator_c generator_py typesupport_c typesupport_cpp
++    typesupport_fastrtps_c typesupport_fastrtps_cpp
++    typesupport_introspection_c typesupport_introspection_cpp)
++  set(lib "drdds__rosidl_${backend}")
++  if(TARGET ${lib})
++    if(CMAKE_GENERATOR STREQUAL "Ninja" AND backend MATCHES "^typesupport_fastrtps_")
++      # Both Fast DDS generators read IDL files and templates. Compiling
++      # their outputs still requires the completed C and C++ bindings.
++      get_target_property(generated ${lib} SOURCES)
++      add_custom_target(${lib}_sources ALL DEPENDS ${generated})
++      add_dependencies(${lib}_sources drdds__rosidl_generator_type_description)
++      add_dependencies(${lib} ${lib}_sources)
++    endif()
++    if(backend STREQUAL "typesupport_fastrtps_cpp" AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
++      # The generated Fast DDS sources redeclare nested-message functions.
++      # Scope this one diagnostic to these generated includes.
++      set_target_properties(${lib} PROPERTIES
++        UNITY_BUILD_CODE_BEFORE_INCLUDE [[
++#pragma GCC diagnostic push
++#pragma GCC diagnostic ignored "-Wredundant-decls"]]
++        UNITY_BUILD_CODE_AFTER_INCLUDE "#pragma GCC diagnostic pop")
++    endif()
++    if(backend STREQUAL "typesupport_introspection_cpp")
++      get_target_property(sources ${lib} SOURCES)
++      set(first ${sources})
++      list(FILTER first INCLUDE REGEX "/(meta_type|joint_data(_cmd)?|.*_value)__type_support.cpp$")
++      list(REMOVE_ITEM sources ${first})
++      set_property(TARGET ${lib} PROPERTY SOURCES ${first} ${sources})
++    endif()
++    set_target_properties(${lib} PROPERTIES UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE 0)
++    if(backend STREQUAL "generator_c")
++      get_target_property(descriptions ${lib} SOURCES)
++      list(FILTER descriptions INCLUDE REGEX "__description[.]c$")
++      set_source_files_properties(${descriptions} PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
++      set_target_properties(${lib} PROPERTIES UNITY_BUILD_BATCH_SIZE 16)
++    endif()
++  endif()
++endforeach()
+--- /dev/null
++++ b/src/drdds/cmake/s10_jazzy_generator.py.in
+@@ -0,0 +1,99 @@
++"""Run an installed Jazzy generator with process-local EmPy template reuse."""
++import runpy
++
++# Within this invocation only, parse each installed template just once.
++# Empy still renders every interface with its own variables and interpreter.
++from functools import lru_cache
++import em
++
++if getattr(em, "__version__", "") == "3.3.4":
++
++    @lru_cache(None)
++    def tokens(prefix, data):
++        return tuple(iter(em.Scanner(prefix, data).one, None))
++
++    class TemplateEngine(em.Interpreter):
++        def parse(self, scanner, locals=None):
++            try:
++                program = tokens(self.prefix, scanner.rest())
++            except em.TransientParseError:
++                return super().parse(scanner, locals)
++            scanner.advance(len(scanner))
++            for token in program:
++                token.run(self, locals)
++
++    @lru_cache(None)
++    def code(text, mode):
++        return compile(text.lstrip(' \t') if mode == 'eval' else text, '<emp>', mode)
++
++    em.Interpreter = TemplateEngine
++    em.eval = lambda text, g, l=None: eval(code(text, 'eval'), g, l)
++    em._exec = lambda text, g, l=None: exec(code(text, 'exec'), g, l)
++
++# The type-description pass shares its syntax trees with later generators.
++# Independent generators that start earlier still use the normal parser.
++# Every backend runs rosidl_parser semantics and emits its own regular files.
++import sys
++import hashlib
++import json
++from pathlib import Path
++import lark
++from rosidl_parser import parser
++
++def encode(node):
++    if isinstance(node, lark.Tree):
++        return [node.data, [encode(child) for child in node.children]]
++    return [node.type, node.value, node.start_pos, node.line, node.column,
++            node.end_line, node.end_column, node.end_pos]
++
++def decode(node):
++    if len(node) == 2:
++        return lark.Tree(node[0], [decode(child) for child in node[1]])
++    return lark.Token(*node)
++
++if hasattr(parser, 'get_ast_from_idl_string') and hasattr(parser, 'grammar'):
++    original = parser.get_ast_from_idl_string
++    scope = hashlib.sha256((parser.grammar + lark.__version__).encode())
++    scope.update(Path(parser.__file__).read_bytes())
++    root = Path(__file__).parent / 's10_idl'
++    producer = '@backend@' == 'generator_type_description'
++
++    initial = producer and sys.argv[1:] == ['--parse-current-idl']
++
++    def parse(text):
++        key = scope.copy()
++        key.update(text.encode())
++        filename = root / (key.hexdigest() + '.json')
++        staged = filename.with_suffix('.initial')
++        if producer and not initial and staged.exists():
++            try:
++                tree = decode(json.loads(staged.read_text(encoding='utf8')))
++                staged.replace(filename)
++                print('Accepted current IDL syntax tree', filename.stem)
++                return tree
++            except (OSError, ValueError, TypeError, IndexError, KeyError):
++                pass
++        if initial:
++            filename = staged
++        if not producer:
++            try:
++                return decode(json.loads(filename.read_text(encoding='utf8')))
++            except (OSError, ValueError, TypeError, IndexError, KeyError):
++                return original(text)
++        tree = original(text)
++        root.mkdir(exist_ok=True)
++        temporary = filename.with_suffix('.tmp')
++        temporary.write_text(json.dumps(encode(tree)), encoding='utf8')
++        temporary.replace(filename)
++        return tree
++
++    if initial:
++        jobs = json.loads((root.parent/'rosidl_generator_type_description__arguments.json').read_text())
++        for entry in jobs['idl_tuples']:
++            folder, name = entry.rsplit(':',1)
++            parse((Path(folder)/name).read_text(encoding='utf8'))
++        print('Parsed current IDL inputs',len(jobs['idl_tuples']))
++        sys.exit(0)
++    parser.get_ast_from_idl_string = parse
++
++runpy.run_path(r"""@_s10_generator@""", run_name="__main__")

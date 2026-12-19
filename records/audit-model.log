@@ -1,0 +1,72 @@
+PASS default 2896 joint records, 150 transition + 30 steady + 1 re-entry frames
+frame 150 kp [80.0, 80.0, 80.0, 0.0]
+frame 150 kd [2.0, 2.0, 2.0, 0.8]
+SHA-256 bf50b344b28655b47c0a5d167e6e765820d797a7263d12f892584fa9829698b2
+PASS changed 2896 joint records, 150 transition + 30 steady + 1 re-entry frames
+frame 150 kp [81.0, 82.0, 83.0, 0.0]
+frame 150 kd [2.1, 2.2, 2.3, 0.9]
+SHA-256 9f9aa9354278e4e27004fc57e4c7459ce023a770aae6f6440b85ecf7d96268f9
+Largest position, velocity or feedforward difference: 0.0
+PASS Policy gain changes confirmed in outputs from the original S10 policy and ONNX model.
+PASS up81 both policy CSVs identical to directly compiled original
+PASS default 2896 joint records, 150 transition + 30 steady + 1 re-entry frames
+frame 150 kp [80.0, 80.0, 80.0, 0.0]
+frame 150 kd [2.0, 2.0, 2.0, 0.8]
+SHA-256 bf50b344b28655b47c0a5d167e6e765820d797a7263d12f892584fa9829698b2
+PASS changed 2896 joint records, 150 transition + 30 steady + 1 re-entry frames
+frame 150 kp [81.0, 82.0, 83.0, 0.0]
+frame 150 kd [2.1, 2.2, 2.3, 0.9]
+SHA-256 9f9aa9354278e4e27004fc57e4c7459ce023a770aae6f6440b85ecf7d96268f9
+Largest position, velocity or feedforward difference: 0.0
+PASS Policy gain changes confirmed in outputs from the original S10 policy and ONNX model.
+PASS wideprev1 both policy CSVs identical to directly compiled original
+PASS default 2896 joint records, 150 transition + 30 steady + 1 re-entry frames
+frame 150 kp [80.0, 80.0, 80.0, 0.0]
+frame 150 kd [2.0, 2.0, 2.0, 0.8]
+SHA-256 bf50b344b28655b47c0a5d167e6e765820d797a7263d12f892584fa9829698b2
+PASS changed 2896 joint records, 150 transition + 30 steady + 1 re-entry frames
+frame 150 kp [81.0, 82.0, 83.0, 0.0]
+frame 150 kd [2.1, 2.2, 2.3, 0.9]
+SHA-256 9f9aa9354278e4e27004fc57e4c7459ce023a770aae6f6440b85ecf7d96268f9
+Largest position, velocity or feedforward difference: 0.0
+PASS Policy gain changes confirmed in outputs from the original S10 policy and ONNX model.
+PASS widefast1 both policy CSVs identical to directly compiled original
+PASS default 2896 joint records, 150 transition + 30 steady + 1 re-entry frames
+frame 150 kp [80.0, 80.0, 80.0, 0.0]
+frame 150 kd [2.0, 2.0, 2.0, 0.8]
+SHA-256 bf50b344b28655b47c0a5d167e6e765820d797a7263d12f892584fa9829698b2
+PASS changed 2896 joint records, 150 transition + 30 steady + 1 re-entry frames
+frame 150 kp [81.0, 82.0, 83.0, 0.0]
+frame 150 kd [2.1, 2.2, 2.3, 0.9]
+SHA-256 9f9aa9354278e4e27004fc57e4c7459ce023a770aae6f6440b85ecf7d96268f9
+Largest position, velocity or feedforward difference: 0.0
+PASS Policy gain changes confirmed in outputs from the original S10 policy and ONNX model.
+PASS widefast2 both policy CSVs identical to directly compiled original
+PASS default 2896 joint records, 150 transition + 30 steady + 1 re-entry frames
+frame 150 kp [80.0, 80.0, 80.0, 0.0]
+frame 150 kd [2.0, 2.0, 2.0, 0.8]
+SHA-256 bf50b344b28655b47c0a5d167e6e765820d797a7263d12f892584fa9829698b2
+PASS changed 2896 joint records, 150 transition + 30 steady + 1 re-entry frames
+frame 150 kp [81.0, 82.0, 83.0, 0.0]
+frame 150 kd [2.1, 2.2, 2.3, 0.9]
+SHA-256 9f9aa9354278e4e27004fc57e4c7459ce023a770aae6f6440b85ecf7d96268f9
+Largest position, velocity or feedforward difference: 0.0
+PASS Policy gain changes confirmed in outputs from the original S10 policy and ONNX model.
+PASS wideprev2 both policy CSVs identical to directly compiled original
+PASS default 2896 joint records, 150 transition + 30 steady + 1 re-entry frames
+frame 150 kp [80.0, 80.0, 80.0, 0.0]
+frame 150 kd [2.0, 2.0, 2.0, 0.8]
+SHA-256 bf50b344b28655b47c0a5d167e6e765820d797a7263d12f892584fa9829698b2
+PASS changed 2896 joint records, 150 transition + 30 steady + 1 re-entry frames
+frame 150 kp [81.0, 82.0, 83.0, 0.0]
+frame 150 kd [2.1, 2.2, 2.3, 0.9]
+SHA-256 9f9aa9354278e4e27004fc57e4c7459ce023a770aae6f6440b85ecf7d96268f9
+Largest position, velocity or feedforward difference: 0.0
+PASS Policy gain changes confirmed in outputs from the original S10 policy and ONNX model.
+PASS up82 both policy CSVs identical to directly compiled original
+PASS all 22 CDR round trips up81
+PASS all 22 CDR round trips wideprev1
+PASS all 22 CDR round trips widefast1
+PASS all 22 CDR round trips widefast2
+PASS all 22 CDR round trips wideprev2
+PASS all 22 CDR round trips up82

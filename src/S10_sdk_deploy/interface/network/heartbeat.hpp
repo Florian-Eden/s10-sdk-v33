@@ -9,11 +9,7 @@
  *
  */
 #pragma once
-#include <atomic>
 #include <chrono>
-#include <memory>
-#include "gamepad_types.h"
-#include "s10_console.h"
 #include <list>
 #include <mutex>
 #include <thread>
@@ -29,13 +25,7 @@ public:
         heartbeatCheckThread_.get()->join();
     }
 
-    void received() {
-        std::lock_guard<std::mutex> lock(mutex_);
-        isConntected_ = true;
-        lastHeartbeatTime_ = std::chrono::steady_clock::now();
-    }
-
-    void wakeUp(const types::NetInfo& netInfo) {
+    void wakeUp(const NetInfo& netInfo) {
         std::lock_guard<std::mutex> lock(mutex_);
         for (auto& clientInfo : clientInfoList_) {
             if (clientInfo.ip == netInfo.ip && clientInfo.port == netInfo.port) {
@@ -52,11 +42,11 @@ public:
         clientInfoList_.push_back(clientInfo);
     }
 
-    void GetLiveList(std::list<types::NetInfo>& netInfos) {
+    void GetLiveList(std::list<NetInfo>& netInfos) {
         netInfos.clear();
         std::lock_guard<std::mutex> lock(mutex_);
         for (auto& clientInfo : clientInfoList_) {
-            types::NetInfo netInfo;
+            NetInfo netInfo;
             netInfo.ip = clientInfo.ip;
             netInfo.port = clientInfo.port;
             netInfo.fromType = clientInfo.fromType;
@@ -64,7 +54,7 @@ public:
         }
     }
 
-    void DeleteClient(const types::NetInfo& netInfo) {
+    void DeleteClient(const NetInfo& netInfo) {
         std::lock_guard<std::mutex> lock(mutex_);
         for (auto it = clientInfoList_.begin(); it != clientInfoList_.end();) {
             if (it->ip == netInfo.ip && it->port == netInfo.port) {
@@ -80,11 +70,10 @@ private:
         bool flag = false;
         while (mIsRunning_) {
             std::this_thread::sleep_for(std::chrono::seconds(2));
-            std::lock_guard<std::mutex> lock(mutex_);
             auto now = std::chrono::steady_clock::now();
             auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(now - lastHeartbeatTime_).count();
             if (elapsed >= 2) {
-                if (!flag) s10::cout<<"Heartbeat timeout!"<<s10::endl;
+                if (!flag) std::cout<<"Heartbeat timeout!"<<std::endl;
                 isConntected_ = false;
                 flag = true;
 
@@ -95,6 +84,7 @@ private:
             }
 
             if (clientInfoList_.size() > 0) {
+                std::lock_guard<std::mutex> lock(mutex_);
                 for (auto it = clientInfoList_.begin(); it != clientInfoList_.end();) {
                     if (it->isLive == false) {
                         it = clientInfoList_.erase(it);
@@ -108,12 +98,12 @@ private:
     }
 
 public:
-    std::atomic<bool> mIsRunning_{false};
+    bool mIsRunning_;
     std::chrono::time_point<std::chrono::steady_clock> lastHeartbeatTime_;
     std::unique_ptr<std::thread> heartbeatCheckThread_;
     bool isConntected_ = false;
 
-    struct ClientInfo : public types::NetInfo {
+    struct ClientInfo : public NetInfo {
         bool isLive;
     };
 

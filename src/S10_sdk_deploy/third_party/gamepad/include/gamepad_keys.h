@@ -8,6 +8,7 @@
 
 #include <cstddef>  
 #include <cstdint> 
+#include <cmath>    
 #include <array>    
 
 /** @brief Size of the header in bytes. */

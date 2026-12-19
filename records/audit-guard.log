@@ -1,0 +1,17 @@
+PASS changed IDL, invalid syntax, damaged AST, restored 24 hashes, changed and invalid header, repair after deletion and empty no-op
+PASS four drivers, input, error, damage and restored hashes
+PASS missing String factory restored, nine ROS hashes and application match
+PASS publisher regenerated using PCH
+PASS node module repair, math module invalidation, clean no-op after both
+PASS shared PCH and mathematical module with original header 594 inputs
+PASS DDS dependency invalidation, recovery and unknown-header fallback
+PASS UDP missing output after invalidated staged dependency, header shadow, recovery and empty no-op
+PASS three dependency sets, deleted side_A.hpp and module rebuilt, nine ROS hashes and application, no-op
+PASS standard library leaf, two PCHs and recovered program
+PASS ament metadata damage and XML changes, both fallbacks, 16 items restored
+PASS same timestamp, stale size 579 all 16 restored local_larger
+PASS same timestamp, stale size 548 all 16 restored local_equal
+PASS same timestamp, stale size 579 all 16 restored final_larger
+PASS same timestamp, stale size 548 all 16 restored final_equal
+PASS previous and separate guard outputs, only guard checks changed after timing
+PASS generated publisher header invalidated both consumers, rejected errors and recovered original hashes

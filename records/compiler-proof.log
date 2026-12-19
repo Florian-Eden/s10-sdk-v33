@@ -1,0 +1,7 @@
+PASS up81 219 Clang objects, two LLD executables, one linker thread and identical toolchain hashes
+PASS wideprev1 51 Clang objects, two LLD executables, one linker thread and identical toolchain hashes
+PASS widefast1 51 Clang objects, two LLD executables, one linker thread and identical toolchain hashes
+PASS widefast2 51 Clang objects, two LLD executables, one linker thread and identical toolchain hashes
+PASS wideprev2 51 Clang objects, two LLD executables, one linker thread and identical toolchain hashes
+PASS up82 219 Clang objects, two LLD executables, one linker thread and identical toolchain hashes
+PASS identical driver and parallelism settings for the 16-job comparison

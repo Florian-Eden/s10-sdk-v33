@@ -1,6 +1,8 @@
 #ifndef RETROID_GAMEPAD_H
 #define RETROID_GAMEPAD_H
 
+#include <iostream>
+#include <ostream>
 #include "gamepad.h"
 
 /**

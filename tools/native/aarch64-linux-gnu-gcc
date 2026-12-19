@@ -1,0 +1,12 @@
+#!/bin/bash
+# Run the local ARM64 compiler. No external sysroot or host-specific paths.
+set -euo pipefail
+case "$0" in
+  *aarch64-linux-gnu-gcc) cc=clang-14 ;;
+  *aarch64-linux-gnu-g++) cc=clang++-14 ;;
+  *) exit 2 ;;
+esac
+for x;do
+  case "$x" in -c|-S|-E|--version|-dumpversion|-dumpmachine|-fsyntax-only) exec "$cc" "$@";; esac
+done
+exec "$cc" "-fuse-ld=$(command -v ld.lld-14)" -Wl,--threads=1 "$@"

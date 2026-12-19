@@ -1,0 +1,99 @@
+"""Run an installed Jazzy generator with process-local EmPy template reuse."""
+import runpy
+
+# Within this invocation only, parse each installed template just once.
+# Empy still renders every interface with its own variables and interpreter.
+from functools import lru_cache
+import em
+
+if getattr(em, "__version__", "") == "3.3.4":
+
+    @lru_cache(None)
+    def tokens(prefix, data):
+        return tuple(iter(em.Scanner(prefix, data).one, None))
+
+    class TemplateEngine(em.Interpreter):
+        def parse(self, scanner, locals=None):
+            try:
+                program = tokens(self.prefix, scanner.rest())
+            except em.TransientParseError:
+                return super().parse(scanner, locals)
+            scanner.advance(len(scanner))
+            for token in program:
+                token.run(self, locals)
+
+    @lru_cache(None)
+    def code(text, mode):
+        return compile(text.lstrip(' \t') if mode == 'eval' else text, '<emp>', mode)
+
+    em.Interpreter = TemplateEngine
+    em.eval = lambda text, g, l=None: eval(code(text, 'eval'), g, l)
+    em._exec = lambda text, g, l=None: exec(code(text, 'exec'), g, l)
+
+# The type-description pass shares its syntax trees with later generators.
+# Independent generators that start earlier still use the normal parser.
+# Every backend runs rosidl_parser semantics and emits its own regular files.
+import sys
+import hashlib
+import json
+from pathlib import Path
+import lark
+from rosidl_parser import parser
+
+def encode(node):
+    if isinstance(node, lark.Tree):
+        return [node.data, [encode(child) for child in node.children]]
+    return [node.type, node.value, node.start_pos, node.line, node.column,
+            node.end_line, node.end_column, node.end_pos]
+
+def decode(node):
+    if len(node) == 2:
+        return lark.Tree(node[0], [decode(child) for child in node[1]])
+    return lark.Token(*node)
+
+if hasattr(parser, 'get_ast_from_idl_string') and hasattr(parser, 'grammar'):
+    original = parser.get_ast_from_idl_string
+    scope = hashlib.sha256((parser.grammar + lark.__version__).encode())
+    scope.update(Path(parser.__file__).read_bytes())
+    root = Path(__file__).parent / 's10_idl'
+    producer = '@backend@' == 'generator_type_description'
+
+    initial = producer and sys.argv[1:] == ['--parse-current-idl']
+
+    def parse(text):
+        key = scope.copy()
+        key.update(text.encode())
+        filename = root / (key.hexdigest() + '.json')
+        staged = filename.with_suffix('.initial')
+        if producer and not initial and staged.exists():
+            try:
+                tree = decode(json.loads(staged.read_text(encoding='utf8')))
+                staged.replace(filename)
+                print('Accepted current IDL syntax tree', filename.stem)
+                return tree
+            except (OSError, ValueError, TypeError, IndexError, KeyError):
+                pass
+        if initial:
+            filename = staged
+        if not producer:
+            try:
+                return decode(json.loads(filename.read_text(encoding='utf8')))
+            except (OSError, ValueError, TypeError, IndexError, KeyError):
+                return original(text)
+        tree = original(text)
+        root.mkdir(exist_ok=True)
+        temporary = filename.with_suffix('.tmp')
+        temporary.write_text(json.dumps(encode(tree)), encoding='utf8')
+        temporary.replace(filename)
+        return tree
+
+    if initial:
+        jobs = json.loads((root.parent/'rosidl_generator_type_description__arguments.json').read_text())
+        for entry in jobs['idl_tuples']:
+            folder, name = entry.rsplit(':',1)
+            parse((Path(folder)/name).read_text(encoding='utf8'))
+        print('Parsed current IDL inputs',len(jobs['idl_tuples']))
+        sys.exit(0)
+    parser.get_ast_from_idl_string = parse
+
+runpy.run_path(r"""@_s10_generator@""", run_name="__main__")

@@ -1,0 +1,15 @@
+Ubuntu clang version 14.0.0-1ubuntu1.1
+jazzy 16
+cmake version 3.28.3
+Python 3.12.3
+Sat Dec 19 07:40:10 CST 2026 up81-full
+Finished <<< drdds [20.5s]
+Finished <<< s10_sdk_deploy [57.9s]
+RESULT 0 78.85582700907253 161.703435 15.595499 981832
+PASS up81-full AArch64 219 objects 8490ee3151b8b491b0f142ff55936b3cd9ef24ba1977097ce37145b2bf22e9c8 
+Sat Dec 19 07:41:30 CST 2026 up81-inc
+Finished <<< drdds [0.62s]
+Finished <<< s10_sdk_deploy [55.0s]
+RESULT 0 56.12293287506327 55.34572 1.296692 984572
+PASS up81-inc AArch64 219 objects 8ae7870177aaddea8db66429d6d1878738197dcbf490457261663cc0c7ef75cc ['build/s10_sdk_deploy/CMakeFiles/rl_deploy.dir/main.cpp.o']
+Sat Dec 19 07:42:28 CST 2026

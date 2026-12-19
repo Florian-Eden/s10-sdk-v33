@@ -1,0 +1,11 @@
+# ninja log v5
+2	609	1797637475133644602	interface/CMakeFiles/interface.dir/__/third_party/gamepad/src/udp_receiver.cpp.o	f3c3bf873f45a8ac
+1	1145	1797637475669644467	interface/CMakeFiles/interface.dir/__/third_party/gamepad/src/skydroid_gamepad.cpp.o	6425506c8d02f9a2
+2	1153	1797637475677644465	interface/CMakeFiles/interface.dir/__/third_party/gamepad/src/retroid_gamepad.cpp.o	d029bc2f7fd723a6
+2	1254	1797637475777644440	interface/CMakeFiles/interface.dir/__/third_party/gamepad/src/gamepad.cpp.o	48f694d0e217e74c
+1254	1274	1797637475813644431	interface/libinterface.a	a283ccaf2b782731
+1	3251	1797637477765643941	CMakeFiles/rl_deploy.dir/state_machine/parameters/s10_control_parameters.cpp.o	dd71bafc10878d12
+0	59804	1797637534221630548	CMakeFiles/rl_deploy.dir/main.cpp.o	32c2206a372e9661
+59804	59944	1797637534465630493	rl_deploy	90decf5f28460a5c
+4	55894	1797637593185618021	CMakeFiles/rl_deploy.dir/main.cpp.o	32c2206a372e9661
+55894	56027	1797637593413617975	rl_deploy	90decf5f28460a5c

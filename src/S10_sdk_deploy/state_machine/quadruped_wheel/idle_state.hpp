@@ -9,7 +9,6 @@
  * 
  */
 #pragma once
-#include <limits>
 
 
 #include "state_base.h"
@@ -37,14 +36,14 @@ namespace qw {
         int JointDataNormalCheck() {
             VecXf joint_pos_lower(16), joint_pos_upper(16);
             Vec4f fl_lower, fl_upper;
-            fl_lower << cp_ptr_->fl_joint_lower_, -std::numeric_limits<float>::infinity();
-            fl_upper << cp_ptr_->fl_joint_upper_, std::numeric_limits<float>::infinity();
-            Vec4f fr_lower(-fl_upper(0), fl_lower(1), fl_lower(2), -std::numeric_limits<float>::infinity());
-            Vec4f fr_upper(-fl_lower(0), fl_upper(1), fl_upper(2), std::numeric_limits<float>::infinity());
+            fl_lower << cp_ptr_->fl_joint_lower_, -INFINITY;
+            fl_upper << cp_ptr_->fl_joint_upper_, INFINITY;
+            Vec4f fr_lower(-fl_upper(0), fl_lower(1), fl_lower(2), -INFINITY);
+            Vec4f fr_upper(-fl_lower(0), fl_upper(1), fl_upper(2), INFINITY);
             joint_pos_lower << fl_lower, fr_lower, fl_lower, fr_lower;
             joint_pos_upper << fl_upper, fr_upper, fl_upper, fr_upper;
             for (int i = 0; i < 16; ++i) {
-                if (s10::numeric::is_nan(joint_pos_(i))){
+                if (std::isnan(joint_pos_(i))){
                     return 1;
                 }
                 if (joint_pos_(i) > joint_pos_upper(i) + 0.2){
@@ -53,7 +52,7 @@ namespace qw {
                 if (joint_pos_(i) < joint_pos_lower(i) - 0.2){
                     return 3;
                 }
-                if (s10::numeric::is_nan(joint_vel_(i))) {
+                if (std::isnan(joint_vel_(i))) {
                     return 4;
                 } else {
                     if (i % 4 == 3) {
@@ -68,10 +67,10 @@ namespace qw {
 
         int ImuDataNormalCheck() {
             for (int i = 0; i < 3; ++i) {
-                if (s10::numeric::is_nan(rpy_(i)) || s10::numeric::fabs(rpy_(i)) > s10::numeric::pi) {
+                if (std::isnan(rpy_(i)) || fabs(rpy_(i)) > M_PI) {
                     return 1;
                 }
-                if (s10::numeric::is_nan(omg_(i)) || s10::numeric::fabs(omg_(i)) > s10::numeric::pi) {
+                if (std::isnan(omg_(i)) || fabs(omg_(i)) > M_PI) {
                     return 2;
                 }
             }
@@ -82,48 +81,48 @@ namespace qw {
         }
 
         void DisplayProprioceptiveInfo() {
-            s10::cout << "Joint Data: \n";
-            s10::cout << "FL pos: ";
+            std::cout << "Joint Data: \n";
+            std::cout << "FL pos: ";
             PrintEigenVectorf(joint_pos_.segment(0, 4));
-            s10::cout << "FR pos: ";
+            std::cout << "FR pos: ";
             PrintEigenVectorf(joint_pos_.segment(4, 4));
-            s10::cout << "HL pos: ";
+            std::cout << "HL pos: ";
             PrintEigenVectorf(joint_pos_.segment(8, 4));
-            s10::cout << "HR pos: ";
+            std::cout << "HR pos: ";
             PrintEigenVectorf(joint_pos_.segment(12, 4));
-            s10::cout << "vel: ";
+            std::cout << "vel: ";
             PrintEigenVectorf(joint_vel_);
-            s10::cout << "tau: ";
+            std::cout << "tau: ";
             PrintEigenVectorf(joint_tau_);
-            s10::cout << "Imu Data: \n";
-            s10::cout << "rpy: " << rpy_.transpose() << s10::endl;
-            s10::cout << "acc: " << acc_.transpose() << s10::endl;
-            s10::cout << "omg: " << omg_.transpose() << s10::endl;
+            std::cout << "Imu Data: \n";
+            std::cout << "rpy: " << rpy_.transpose() << std::endl;
+            std::cout << "acc: " << acc_.transpose() << std::endl;
+            std::cout << "omg: " << omg_.transpose() << std::endl;
         }
 
         void DisplayAxisValue() {
             auto cmd = uc_ptr_->GetUserCommand();
-            s10::cout << "User Command Input: \n";
-            s10::cout << "axis value:  " << cmd->forward_vel_scale << " "
+            std::cout << "User Command Input: \n";
+            std::cout << "axis value:  " << cmd->forward_vel_scale << " "
                       << cmd->side_vel_scale << " "
-                      << cmd->turnning_vel_scale << s10::endl;
-            s10::cout << "target mode: " << int(cmd->target_mode) << s10::endl;
+                      << cmd->turnning_vel_scale << std::endl;
+            std::cout << "target mode: " << int(cmd->target_mode) << std::endl;
         }
 
         void PrintEigenVectorf(const VecXf &vec, int width = 6) {
             for (int i = 0; i < vec.size(); ++i) {
-                s10::cout << s10::setw(width)
-                          << s10::setprecision(3)
-                          << s10::right
+                std::cout << std::setw(width)
+                          << std::setprecision(3)
+                          << std::right
                           << vec(i) << " ";  // 输出矩阵元素
             }
-            s10::cout << "\n";
+            std::cout << "\n";
         }
 
 
     public:
         IdleState(const RobotName &robot_name, const std::string &state_name,
-                  const std::shared_ptr<ControllerData>& data_ptr) : StateBase(robot_name, state_name, data_ptr) {
+                  std::shared_ptr<ControllerData> data_ptr) : StateBase(robot_name, state_name, data_ptr) {
         }
 
         ~IdleState() {}
@@ -156,9 +155,9 @@ namespace qw {
 
         virtual StateName GetNextStateName() {
             if ((joint_normal_flag_ != 0)) {
-                s10::cout << "========== warning ========>> "
+                std::cout << "========== warning ========>> "
                           << "joint status: " << joint_normal_flag_
-                          << s10::endl;
+                          << std::endl;
                 return StateName::kIdle;
             }
             if (uc_ptr_->GetUserCommand()->safe_control_mode != 0) {

@@ -2,12 +2,12 @@
 #define GAMEPAD_H
 
 #include <functional>
-#include <string>
 #include <thread>
 #include <mutex>
 #include <atomic>
 #include <vector>
 #include "gamepad_keys.h"
+#include <iostream>
 
 /**
  * @brief A template class for a generic Gamepad.

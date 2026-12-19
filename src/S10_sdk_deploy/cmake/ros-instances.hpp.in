@@ -1,0 +1,107 @@
+// Explicitly instantiate the upstream rclcpp templates in their own translation
+// units. No callback, publisher, subscription or SDK implementation is supplied here.
+#pragma once
+#include <rclcpp/node.hpp>
+#if (@S10_ROS_IDX@ == -1 && @S10_HARDWARE_EXTERNS@) || @S10_ROS_IDX@ == 0
+#include <drdds/msg/joints_data.hpp>
+#endif
+#if (@S10_ROS_IDX@ == -1 && @S10_HARDWARE_EXTERNS@) || @S10_ROS_IDX@ == 1
+#include <drdds/msg/imu_data.hpp>
+#endif
+#if (@S10_ROS_IDX@ == -1 && @S10_HARDWARE_EXTERNS@) || @S10_ROS_IDX@ == 2
+#include <drdds/msg/battery_data.hpp>
+#endif
+#if @S10_ROS_IDX@ == -1 || @S10_ROS_IDX@ == 3
+#include <drdds/msg/steer.hpp>
+#endif
+#if (@S10_ROS_IDX@ == -1 && @S10_HARDWARE_EXTERNS@) || @S10_ROS_IDX@ == 5
+#include <drdds/msg/joints_data_cmd.hpp>
+#endif
+#if @S10_ROS_IDX@ == -1 || @S10_ROS_IDX@ == 4
+#include <std_msgs/msg/string.hpp>
+#endif
+// All five create_subscription instantiations use this same publisher for
+// optional topic statistics. Keep a single definition with the publisher TU.
+// The public SDK and the installed ROS headers remain untouched.
+#if @S10_METRICS@ && @S10_ROS_IDX@ >= 0 && @S10_ROS_IDX@ < 6
+# if @S10_ROS_IDX@ != 5
+extern
+# endif
+template std::shared_ptr<rclcpp::Publisher<statistics_msgs::msg::MetricsMessage>>
+rclcpp::detail::create_publisher<statistics_msgs::msg::MetricsMessage>(
+    rclcpp::Node &, std::shared_ptr<rclcpp::node_interfaces::NodeTopicsInterface> &,
+    const std::string &, const rclcpp::QoS &,
+    const rclcpp::PublisherOptionsWithAllocator<std::allocator<void>> &);
+#endif
+class DdsInterface;
+class DdsCommandInterface;
+template<class Msg,class Receiver>
+using S10Bound = decltype(std::bind(std::declval<void(Receiver::*)(typename Msg::SharedPtr)>(),
+  std::declval<Receiver*>(),std::placeholders::_1));
+@S10_FACTORY@
+#if @S10_ROS_IDX@ == 0
+template std::shared_ptr<rclcpp::Subscription<drdds::msg::JointsData>> rclcpp::Node::create_subscription<drdds::msg::JointsData, S10Bound<drdds::msg::JointsData, DdsInterface>>(
+    const std::string &, const rclcpp::QoS &, S10Bound<drdds::msg::JointsData, DdsInterface> &&,
+    const rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>> &,
+    rclcpp::Subscription<drdds::msg::JointsData>::MessageMemoryStrategyType::SharedPtr);
+#elif @S10_ROS_IDX@ == -1 && @S10_HARDWARE_EXTERNS@
+extern template std::shared_ptr<rclcpp::Subscription<drdds::msg::JointsData>> rclcpp::Node::create_subscription<drdds::msg::JointsData, S10Bound<drdds::msg::JointsData, DdsInterface>>(
+    const std::string &, const rclcpp::QoS &, S10Bound<drdds::msg::JointsData, DdsInterface> &&,
+    const rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>> &,
+    rclcpp::Subscription<drdds::msg::JointsData>::MessageMemoryStrategyType::SharedPtr);
+#endif
+#if @S10_ROS_IDX@ == 1
+template std::shared_ptr<rclcpp::Subscription<drdds::msg::ImuData>> rclcpp::Node::create_subscription<drdds::msg::ImuData, S10Bound<drdds::msg::ImuData, DdsInterface>>(
+    const std::string &, const rclcpp::QoS &, S10Bound<drdds::msg::ImuData, DdsInterface> &&,
+    const rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>> &,
+    rclcpp::Subscription<drdds::msg::ImuData>::MessageMemoryStrategyType::SharedPtr);
+#elif @S10_ROS_IDX@ == -1 && @S10_HARDWARE_EXTERNS@
+extern template std::shared_ptr<rclcpp::Subscription<drdds::msg::ImuData>> rclcpp::Node::create_subscription<drdds::msg::ImuData, S10Bound<drdds::msg::ImuData, DdsInterface>>(
+    const std::string &, const rclcpp::QoS &, S10Bound<drdds::msg::ImuData, DdsInterface> &&,
+    const rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>> &,
+    rclcpp::Subscription<drdds::msg::ImuData>::MessageMemoryStrategyType::SharedPtr);
+#endif
+#if @S10_ROS_IDX@ == 2
+template std::shared_ptr<rclcpp::Subscription<drdds::msg::BatteryData>> rclcpp::Node::create_subscription<drdds::msg::BatteryData, S10Bound<drdds::msg::BatteryData, DdsInterface>>(
+    const std::string &, const rclcpp::QoS &, S10Bound<drdds::msg::BatteryData, DdsInterface> &&,
+    const rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>> &,
+    rclcpp::Subscription<drdds::msg::BatteryData>::MessageMemoryStrategyType::SharedPtr);
+#elif @S10_ROS_IDX@ == -1 && @S10_HARDWARE_EXTERNS@
+extern template std::shared_ptr<rclcpp::Subscription<drdds::msg::BatteryData>> rclcpp::Node::create_subscription<drdds::msg::BatteryData, S10Bound<drdds::msg::BatteryData, DdsInterface>>(
+    const std::string &, const rclcpp::QoS &, S10Bound<drdds::msg::BatteryData, DdsInterface> &&,
+    const rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>> &,
+    rclcpp::Subscription<drdds::msg::BatteryData>::MessageMemoryStrategyType::SharedPtr);
+#endif
+#if @S10_ROS_IDX@ == 3
+template std::shared_ptr<rclcpp::Subscription<drdds::msg::Steer>> rclcpp::Node::create_subscription<drdds::msg::Steer, S10Bound<drdds::msg::Steer, DdsCommandInterface>>(
+    const std::string &, const rclcpp::QoS &, S10Bound<drdds::msg::Steer, DdsCommandInterface> &&,
+    const rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>> &,
+    rclcpp::Subscription<drdds::msg::Steer>::MessageMemoryStrategyType::SharedPtr);
+#elif @S10_ROS_IDX@ == -1
+extern template std::shared_ptr<rclcpp::Subscription<drdds::msg::Steer>> rclcpp::Node::create_subscription<drdds::msg::Steer, S10Bound<drdds::msg::Steer, DdsCommandInterface>>(
+    const std::string &, const rclcpp::QoS &, S10Bound<drdds::msg::Steer, DdsCommandInterface> &&,
+    const rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>> &,
+    rclcpp::Subscription<drdds::msg::Steer>::MessageMemoryStrategyType::SharedPtr);
+#endif
+#if @S10_ROS_IDX@ == 4
+template std::shared_ptr<rclcpp::Subscription<std_msgs::msg::String>> rclcpp::Node::create_subscription<std_msgs::msg::String, S10Bound<std_msgs::msg::String, DdsCommandInterface>>(
+    const std::string &, const rclcpp::QoS &, S10Bound<std_msgs::msg::String, DdsCommandInterface> &&,
+    const rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>> &,
+    rclcpp::Subscription<std_msgs::msg::String>::MessageMemoryStrategyType::SharedPtr);
+#elif @S10_ROS_IDX@ == -1
+extern template std::shared_ptr<rclcpp::Subscription<std_msgs::msg::String>> rclcpp::Node::create_subscription<std_msgs::msg::String, S10Bound<std_msgs::msg::String, DdsCommandInterface>>(
+    const std::string &, const rclcpp::QoS &, S10Bound<std_msgs::msg::String, DdsCommandInterface> &&,
+    const rclcpp::SubscriptionOptionsWithAllocator<std::allocator<void>> &,
+    rclcpp::Subscription<std_msgs::msg::String>::MessageMemoryStrategyType::SharedPtr);
+#endif
+#if @S10_ROS_IDX@ == 5
+template std::shared_ptr<rclcpp::Publisher<drdds::msg::JointsDataCmd>>
+rclcpp::Node::create_publisher<drdds::msg::JointsDataCmd>(
+    const std::string &, const rclcpp::QoS &,
+    const rclcpp::PublisherOptionsWithAllocator<std::allocator<void>> &);
+#elif @S10_ROS_IDX@ == -1 && @S10_HARDWARE_EXTERNS@
+extern template std::shared_ptr<rclcpp::Publisher<drdds::msg::JointsDataCmd>>
+rclcpp::Node::create_publisher<drdds::msg::JointsDataCmd>(
+    const std::string &, const rclcpp::QoS &,
+    const rclcpp::PublisherOptionsWithAllocator<std::allocator<void>> &);
+#endif

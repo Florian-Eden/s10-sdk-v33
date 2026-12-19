@@ -33,9 +33,18 @@ class StateBase{
 private:
 
 public:
-    StateBase(const RobotName& robot_name, const std::string& state_name,
-              const std::shared_ptr<ControllerData>& data_ptr);
-    ~StateBase();
+    StateBase(const RobotName& robot_name, const std::string& state_name, 
+        std::shared_ptr<ControllerData> data_ptr):
+        robot_name_(robot_name),
+        state_name_(state_name),
+        data_ptr_(data_ptr){
+            ri_ptr_ = data_ptr_->ri_ptr;
+            uc_ptr_ = data_ptr_->uc_ptr;
+            cp_ptr_ = data_ptr_->cp_ptr;
+            std::memset(&msfb_, 0, sizeof(msfb_));
+        }
+
+    ~StateBase(){}
 
     /**
      * @brief execute function when enter state

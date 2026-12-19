@@ -9,12 +9,12 @@
  * 
  */
 #pragma once
-#include <thread>
 #include "state_base.h"
 #include "policy_runner_base.hpp"
+#include "s10_policy_runner.hpp"
 #include "robot_interface.h"
 #include "user_command_interface.h"
-#include <cstdlib>
+#include "json.hpp"
 #include "basic_function.hpp"
 
 namespace qw {
@@ -27,32 +27,70 @@ namespace qw {
         int state_run_cnt_;
 
         std::shared_ptr<PolicyRunnerBase> policy_ptr_;
+        std::shared_ptr<S10PolicyRunner> s10_policy_;
 
         std::thread run_policy_thread_;
         bool start_flag_ = true;
 
         float policy_cost_time_ = 1;
 
-        MatXf acc_rot = MatXf::Zero(20, 3);
+        Eigen::MatrixXf acc_rot = Eigen::MatrixXf::Zero(20, 3);
         int acc_rot_count = 0;
 
-        void UpdateRobotObservation();
+        void UpdateRobotObservation() {
+            int write_idx = rbs_write_index_.load(std::memory_order_relaxed);
+            RobotBasicState& buffer = rbs_[write_idx];
 
-        void PolicyRunner();
+            buffer.base_rpy = ri_ptr_->GetImuRpy();
+            buffer.base_rot_mat = RpyToRm(buffer.base_rpy);
+            buffer.base_omega = ri_ptr_->GetImuOmega();
+            buffer.base_acc = ri_ptr_->GetImuAcc();
+            buffer.joint_pos = ri_ptr_->GetJointPosition();
+            buffer.joint_vel = ri_ptr_->GetJointVelocity();
+            buffer.joint_tau = ri_ptr_->GetJointTorque();
+
+            // 储存
+            buffer.flt_base_acc_mat.row(acc_rot_count) = buffer.base_acc.transpose();
+            acc_rot_count += 1;
+            acc_rot_count = acc_rot_count % 20;
+
+            rbs_write_index_.store(1 - write_idx,  std::memory_order_release);
+        }
+
+        void PolicyRunner() {
+            int run_cnt_record = -1;
+            while (start_flag_) {
+                if (state_run_cnt_ % policy_ptr_->decimation_ == 0 && state_run_cnt_ != run_cnt_record) {
+                    timespec start_timestamp, end_timestamp;
+                    clock_gettime(CLOCK_MONOTONIC, &start_timestamp);
+                    auto ra = policy_ptr_->getRobotAction(rbs_[getrbsReadIndex()], *(uc_ptr_->GetUserCommand()));
+                    
+                    MatXf res = ra.ConvertToMat();
+
+                    ri_ptr_->SetJointCommand(res);
+                    run_cnt_record = state_run_cnt_;
+                    clock_gettime(CLOCK_MONOTONIC, &end_timestamp);
+                    policy_cost_time_ = (end_timestamp.tv_sec - start_timestamp.tv_sec) * 1e3
+                                        + (end_timestamp.tv_nsec - start_timestamp.tv_nsec) / 1e6;
+
+                }
+                std::this_thread::sleep_for(std::chrono::microseconds(100));
+            }
+        }
 
     public:
         RLControlState(const RobotName &robot_name, const std::string &state_name,
-                       const std::shared_ptr<ControllerData>& data_ptr) : StateBase(robot_name, state_name, data_ptr) {
+                       std::shared_ptr<ControllerData> data_ptr) : StateBase(robot_name, state_name, data_ptr) {
             if (robot_name_ == RobotName::S10) {
-                const std::string here = __FILE__;
-                auto relative = here.substr(0, here.rfind('/') + 1) + "../../policy/policy.onnx";
-                std::unique_ptr<char, decltype(&std::free)> path(realpath(relative.c_str(), nullptr), std::free);
-                if (!path) throw std::runtime_error("Cannot resolve policy model " + relative);
-                policy_ptr_ = make_s10_policy(path.get());
+                namespace fs = std::filesystem;
+                fs::path base = fs::path(__FILE__).parent_path();
+                auto model_path = fs::canonical(base / ".." / ".." / "policy" / "policy.onnx");
+                s10_policy_ = std::make_shared<S10PolicyRunner>("s10_policy", model_path.string());
             }
 
+            policy_ptr_ = s10_policy_;
             if (!policy_ptr_) {
-                s10::cerr << "error policy" << s10::endl;
+                std::cerr << "error policy" << std::endl;
                 exit(0);
             }
             policy_ptr_->DisplayPolicyInfo();
@@ -63,7 +101,7 @@ namespace qw {
         virtual void OnEnter() {
             state_run_cnt_ = -1;
             start_flag_ = true;
-            run_policy_thread_ = std::thread(&RLControlState::PolicyRunner, this);
+            run_policy_thread_ = std::thread(std::bind(&RLControlState::PolicyRunner, this));
             policy_ptr_->OnEnter();
             StateBase::msfb_.UpdateCurrentState(RobotMotionState::RLControlMode);
         };
@@ -86,8 +124,8 @@ namespace qw {
 
         bool PostureUnsafeCheck() {
             // Vec3f rpy = ri_ptr_->GetImuRpy();
-            // if(rpy(0) > 30./180*s10::numeric::pi || rpy(1) > 45./180*s10::numeric::pi){
-            //     s10::cout << "posture value: " << 180./s10::numeric::pi*rpy.transpose() << s10::endl;
+            // if(rpy(0) > 30./180*M_PI || rpy(1) > 45./180*M_PI){
+            //     std::cout << "posture value: " << 180./M_PI*rpy.transpose() << std::endl;
             //     return true;
             // }
             return false;

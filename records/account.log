@@ -1,0 +1,5 @@
+widemodpilot configure producers 10 pre-launch bound 10 Ninja 16 UDP start to transfer / claimed / total 4.703834 5.064025 11.143330 Ninja interval ms 63 6546 admitted ms 135
+wideprev1 configure producers 10 pre-launch bound 10 Ninja 16 UDP start to transfer / claimed / total 4.699700 5.034895 11.110133 Ninja interval ms 63 6525 admitted ms 133
+widefast1 configure producers 10 pre-launch bound 10 Ninja 16 UDP start to transfer / claimed / total 4.505645 4.868404 10.985762 Ninja interval ms 62 6562 admitted ms 142
+widefast2 configure producers 10 pre-launch bound 10 Ninja 16 UDP start to transfer / claimed / total 4.650468 5.009865 12.141042 Ninja interval ms 66 7585 admitted ms 137
+wideprev2 configure producers 10 pre-launch bound 10 Ninja 16 UDP start to transfer / claimed / total 4.767586 5.148713 13.318138 Ninja interval ms 63 8651 admitted ms 133

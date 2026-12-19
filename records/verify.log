@@ -1,0 +1,56 @@
+PASS source reconstruction widemodpilot-full 3 SDK headers and both original Eigen statements
+widemodpilot configure producers 10 pre-launch bound 10 Ninja 16 UDP start to transfer / claimed / total 4.703834 5.064025 11.143330 Ninja interval ms 63 6546 admitted ms 135
+PASS source reconstruction widemodpilot-inc 3 SDK headers and both original Eigen statements
+widemodpilot full 14.318042 CPU 120.613158 increment 1.234678 CPU 2.012819
+up81 full 78.855827 CPU 177.298934 increment 56.122933 CPU 56.642412
+PASS source reconstruction wideprev1-full 3 SDK headers and both original Eigen statements
+wideprev1 configure producers 10 pre-launch bound 10 Ninja 16 UDP start to transfer / claimed / total 4.699700 5.034895 11.110133 Ninja interval ms 63 6525 admitted ms 133
+PASS source reconstruction wideprev1-inc 3 SDK headers and both original Eigen statements
+wideprev1 full 13.945364 CPU 118.510684 increment 1.244173 CPU 2.032740
+PASS source reconstruction widefast1-full 3 SDK headers and both original Eigen statements
+widefast1 configure producers 10 pre-launch bound 10 Ninja 16 UDP start to transfer / claimed / total 4.505645 4.868404 10.985762 Ninja interval ms 62 6562 admitted ms 142
+PASS source reconstruction widefast1-inc 3 SDK headers and both original Eigen statements
+widefast1 full 14.401251 CPU 119.968546 increment 1.185416 CPU 1.937849
+PASS source reconstruction widefast2-full 3 SDK headers and both original Eigen statements
+widefast2 configure producers 10 pre-launch bound 10 Ninja 16 UDP start to transfer / claimed / total 4.650468 5.009865 12.141042 Ninja interval ms 66 7585 admitted ms 137
+PASS source reconstruction widefast2-inc 3 SDK headers and both original Eigen statements
+widefast2 full 14.581073 CPU 122.825136 increment 1.242074 CPU 2.018948
+PASS source reconstruction wideprev2-full 3 SDK headers and both original Eigen statements
+wideprev2 configure producers 10 pre-launch bound 10 Ninja 16 UDP start to transfer / claimed / total 4.767586 5.148713 13.318138 Ninja interval ms 63 8651 admitted ms 133
+PASS source reconstruction wideprev2-inc 3 SDK headers and both original Eigen statements
+wideprev2 full 15.429739 CPU 133.075026 increment 1.257769 CPU 2.021312
+up82 full 84.084494 CPU 183.260135 increment 57.224125 CPU 57.755246
+widemodpilot configure producers 10 pre-launch bound 10 Ninja 16 UDP start to transfer / claimed / total 4.703834 5.064025 11.143330 Ninja interval ms 63 6546 admitted ms 135
+PASS source reconstruction widemodpilot-full 3 SDK headers and both original Eigen statements
+PASS source reconstruction widemodpilot-inc 3 SDK headers and both original Eigen statements
+widemodpilot full CPU inc CPU 14.318042431 120.613158000 1.234677762 2.012819000
+wideprev1 configure producers 10 pre-launch bound 10 Ninja 16 UDP start to transfer / claimed / total 4.699700 5.034895 11.110133 Ninja interval ms 63 6525 admitted ms 133
+PASS source reconstruction wideprev1-full 3 SDK headers and both original Eigen statements
+PASS source reconstruction wideprev1-inc 3 SDK headers and both original Eigen statements
+wideprev1 full CPU inc CPU 13.945363857 118.510684000 1.244173112 2.032740000
+widefast1 configure producers 10 pre-launch bound 10 Ninja 16 UDP start to transfer / claimed / total 4.505645 4.868404 10.985762 Ninja interval ms 62 6562 admitted ms 142
+PASS source reconstruction widefast1-full 3 SDK headers and both original Eigen statements
+PASS source reconstruction widefast1-inc 3 SDK headers and both original Eigen statements
+widefast1 full CPU inc CPU 14.401250912 119.968546000 1.185416020 1.937849000
+widefast2 configure producers 10 pre-launch bound 10 Ninja 16 UDP start to transfer / claimed / total 4.650468 5.009865 12.141042 Ninja interval ms 66 7585 admitted ms 137
+PASS source reconstruction widefast2-full 3 SDK headers and both original Eigen statements
+PASS source reconstruction widefast2-inc 3 SDK headers and both original Eigen statements
+widefast2 full CPU inc CPU 14.581072958 122.825136000 1.242073747 2.018948000
+wideprev2 configure producers 10 pre-launch bound 10 Ninja 16 UDP start to transfer / claimed / total 4.767586 5.148713 13.318138 Ninja interval ms 63 8651 admitted ms 133
+PASS source reconstruction wideprev2-full 3 SDK headers and both original Eigen statements
+PASS source reconstruction wideprev2-inc 3 SDK headers and both original Eigen statements
+wideprev2 full CPU inc CPU 15.429738612 133.075026000 1.257768601 2.021312000
+median wideprev 14.687551234 125.792855000 1.250970857 2.027026000
+median widefast 14.491161935 121.396841000 1.213744884 1.978398500
+delta 1 +0.455887055 +1.457862000 -0.058757092 -0.094891000
+delta 2 -0.848665654 -10.249890000 -0.015694854 -0.002364000
+delta medians -0.196389299 -4.396014000 -0.037225973 -0.048627500
+full up wall 81.470161 CPU 180.279535 share 100.0000% target 8.147016 gap 73.323145 contest 16.294032 difference 65.176129
+full wideprev wall 14.687551 CPU 125.792855 share 18.0281% target 8.147016 gap 6.540535 contest 16.294032 difference -1.606481
+full widefast wall 14.491162 CPU 121.396841 share 17.7871% target 8.147016 gap 6.344146 contest 16.294032 difference -1.802870
+paired changes full 0.455887 -0.848666
+inc up wall 56.673529 CPU 57.198829 share 100.0000% target 5.667353 gap 51.006176 contest 5.667353 difference 51.006176
+inc wideprev wall 1.250971 CPU 2.027026 share 2.2073% target 5.667353 gap -4.416382 contest 5.667353 difference -4.416382
+inc widefast wall 1.213745 CPU 1.978398 share 2.1416% target 5.667353 gap -4.453608 contest 5.667353 difference -4.453608
+paired changes inc -0.058757 -0.015695
+PASS all command and toolchain checks, complete colcon measurements and correct changed object

@@ -6123,7 +6123,7 @@ NLOHMANN_JSON_NAMESPACE_END
 
 #include <algorithm> // generate_n
 #include <array> // array
-#include "s10_numeric.h" // ldexp
+#include <cmath> // ldexp
 #include <cstddef> // size_t
 #include <cstdint> // uint8_t, uint16_t, uint32_t, uint64_t
 #include <cstdio> // snprintf
@@ -12169,7 +12169,7 @@ NLOHMANN_JSON_NAMESPACE_END
 
 
 
-#include "s10_numeric.h" // isfinite
+#include <cmath> // isfinite
 #include <cstdint> // uint8_t
 #include <functional> // function
 #include <string> // string
@@ -12434,7 +12434,7 @@ class parser
                     {
                         const auto res = m_lexer.get_number_float();
 
-                        if (JSON_HEDLEY_UNLIKELY(!s10::numeric::is_finite(res)))
+                        if (JSON_HEDLEY_UNLIKELY(!std::isfinite(res)))
                         {
                             return sax->parse_error(m_lexer.get_position(),
                                                     m_lexer.get_token_string(),
@@ -14899,7 +14899,7 @@ NLOHMANN_JSON_NAMESPACE_END
 #include <algorithm> // reverse
 #include <array> // array
 #include <map> // map
-#include "s10_numeric.h" // isnan, isinf
+#include <cmath> // isnan, isinf
 #include <cstdint> // uint8_t, uint16_t, uint32_t, uint64_t
 #include <cstring> // memcpy
 #include <limits> // numeric_limits
@@ -15240,7 +15240,7 @@ class binary_writer
 
             case value_t::number_float:
             {
-                if (s10::numeric::is_nan(j.m_data.m_value.number_float))
+                if (std::isnan(j.m_data.m_value.number_float))
                 {
                     // NaN is 0xf97e00 in CBOR
                     oa->write_character(to_char_type(0xF9));
@@ -16894,7 +16894,7 @@ NLOHMANN_JSON_NAMESPACE_END
 #include <algorithm> // reverse, remove, fill, find, none_of
 #include <array> // array
 #include <clocale> // localeconv, lconv
-#include "s10_numeric.h" // labs, isfinite, isnan, signbit
+#include <cmath> // labs, isfinite, isnan, signbit
 #include <cstddef> // size_t, ptrdiff_t
 #include <cstdint> // uint8_t
 #include <cstdio> // snprintf
@@ -16917,7 +16917,7 @@ NLOHMANN_JSON_NAMESPACE_END
 
 
 #include <array> // array
-#include "s10_numeric.h"   // signbit, isfinite
+#include <cmath>   // signbit, isfinite
 #include <cstdint> // intN_t, uintN_t
 #include <cstring> // memcpy, memmove
 #include <limits> // numeric_limits
@@ -17096,7 +17096,7 @@ boundaries.
 template<typename FloatType>
 boundaries compute_boundaries(FloatType value)
 {
-    JSON_ASSERT(s10::numeric::is_finite(value));
+    JSON_ASSERT(std::isfinite(value));
     JSON_ASSERT(value > 0);
 
     // Convert the IEEE representation into a diyfp.
@@ -17798,7 +17798,7 @@ void grisu2(char* buf, int& len, int& decimal_exponent, FloatType value)
     static_assert(diyfp::kPrecision >= std::numeric_limits<FloatType>::digits + 3,
                   "internal error: not enough precision");
 
-    JSON_ASSERT(s10::numeric::is_finite(value));
+    JSON_ASSERT(std::isfinite(value));
     JSON_ASSERT(value > 0);
 
     // If the neighbors (and boundaries) of 'value' are always computed for double-precision
@@ -17973,7 +17973,7 @@ JSON_HEDLEY_RETURNS_NON_NULL
 char* to_chars(char* first, const char* last, FloatType value)
 {
     static_cast<void>(last); // maybe unused - fix warning
-    JSON_ASSERT(s10::numeric::is_finite(value));
+    JSON_ASSERT(std::isfinite(value));
 
     // Use signbit(value) instead of (value < 0) since signbit works for -0.
     if (std::signbit(value))
@@ -18808,7 +18808,7 @@ class serializer
     void dump_float(number_float_t x)
     {
         // NaN / inf
-        if (!s10::numeric::is_finite(x))
+        if (!std::isfinite(x))
         {
             o->write_characters("null", 4);
             return;
@@ -22959,8 +22959,8 @@ class basic_json // NOLINT(cppcoreguidelines-special-member-functions,hicpp-spec
     // an operation is computed as an odd number of inverses of others
     static bool compares_unordered(const_reference lhs, const_reference rhs, bool inverse = false) noexcept
     {
-        if ((lhs.is_number_float() && s10::numeric::is_nan(lhs.m_data.m_value.number_float) && rhs.is_number())
-                || (rhs.is_number_float() && s10::numeric::is_nan(rhs.m_data.m_value.number_float) && lhs.is_number()))
+        if ((lhs.is_number_float() && std::isnan(lhs.m_data.m_value.number_float) && rhs.is_number())
+                || (rhs.is_number_float() && std::isnan(rhs.m_data.m_value.number_float) && lhs.is_number()))
         {
             return true;
         }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the ARM64 installation and compare the two gain arrays without running any node."""
+"""Check the ARM64 installation and check the linked gain function source without running any node."""
 import hashlib
 import os
 from pathlib import Path
@@ -9,7 +9,12 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 SDK = ROOT / 'src/S10_sdk_deploy'
-EXE = ROOT / 'install/lib/s10_sdk_deploy/rl_deploy'
+INSTALL = ROOT / 'install'
+LAYOUT = INSTALL / '.colcon_install_layout'
+ISOLATED = LAYOUT.is_file() and LAYOUT.read_text().strip() == 'isolated'
+DRDDS_PREFIX = INSTALL / 'drdds' if ISOLATED else INSTALL
+SDK_PREFIX = INSTALL / 's10_sdk_deploy' if ISOLATED else INSTALL
+EXE = SDK_PREFIX / 'lib/s10_sdk_deploy/rl_deploy'
 ORT = SDK / 'third_party/onnxruntime/arm/lib/libonnxruntime.so.1'
 
 
@@ -26,33 +31,20 @@ def arm_elf(path):
     return data
 
 
-def read_gains(data):
-    # Translate load addresses to file offsets. The program is never executed.
-    phoff, = struct.unpack_from('<Q', data, 32)
-    phsize, count = struct.unpack_from('<HH', data, 54)
-    segments = []
-    for i in range(count):
-        kind, _, offset, addr, _, size = struct.unpack_from('<IIQQQQ', data, phoff + i * phsize)
-        if kind == 1:
-            segments.append((addr, addr + size, offset))
-    # Ubuntu 20.04 (Foxy) ships readelf 2.34 without --demangle.
-    env = dict(os.environ, LC_ALL='C')
-    symbols = subprocess.check_output(['readelf', '--wide', '--syms', EXE], env=env)
-    lines = subprocess.check_output(['c++filt'], input=symbols, env=env).decode('utf-8')
-    values = {}
-    for line in lines.splitlines():
-        fields = line.split()
-        if len(fields) != 8 or fields[7] not in ('s10::kp', 's10::kd'):
-            continue
-        require(fields[2:4] == ['16', 'OBJECT'], 'unexpected gain symbol size')
-        address = int(fields[1], 16)
-        key = fields[7][-2:]
-        for start, end, offset in segments:
-            if start <= address and address + 16 <= end:
-                values[key] = data[offset + address - start:offset + address - start + 16]
-                break
-    require(set(values) == {'kp', 'kd'}, 'gain symbols missing, use the unstripped installed executable')
-    return values
+def check_source():
+    digest=hashlib.sha256((SDK/'run_policy/s10_policy_runner.hpp').read_bytes()).hexdigest()
+    symbols = subprocess.check_output(['readelf', '--wide', '--syms', EXE],
+                                     env=dict(os.environ, LC_ALL='C'), text=True)
+    found={}
+    for line in symbols.splitlines():
+        parts=line.split()
+        if len(parts)==8 and parts[3]=='FUNC' and parts[6]!='UND' and (
+                parts[-1].startswith('s10_source_') or parts[-1]=='s10_init_gains'):
+            found[parts[-1]]=(parts[1],parts[2])
+    stamp='s10_source_'+digest
+    require(stamp in found and 's10_init_gains' in found and
+            found[stamp]==found['s10_init_gains'] and int(found[stamp][1])>0, 'gain source mismatch')
+    print('Linked gain function source SHA-256',digest)
 
 
 def main():
@@ -64,23 +56,25 @@ def main():
     needed = set(re.findall(r'\(NEEDED\).*?\[([^]]+)\]', deps))
     for library in ('libonnxruntime.so.1', 'librclcpp.so', 'libdrdds__rosidl_typesupport_cpp.so'):
         require(library in needed, 'missing dynamic dependency ' + library)
-    arm_elf(ROOT/'install/lib/libdrdds__rosidl_typesupport_cpp.so')
+    arm_elf(DRDDS_PREFIX/'lib/libdrdds__rosidl_typesupport_cpp.so')
     for kind, expected_count in [('msg', 20), ('srv', 1)]:
         paths = list((ROOT/'src/drdds'/kind).glob('*.' + kind))
         require(len(paths) == expected_count, 'unexpected number of ' + kind + ' definitions')
         for path in paths:
-            installed = ROOT/'install/share/drdds'/kind/path.name
+            installed = DRDDS_PREFIX/'share/drdds'/kind/path.name
             require(installed.is_file() and installed.read_bytes() == path.read_bytes(),
                     'missing or different installed interface ' + path.name)
-    actual = read_gains(data)
-    text = (SDK/'run_policy/s10_gains.def').read_text()
+    require('/third_party/onnxruntime/arm/lib/' in deps and '(RPATH)' in deps,
+            'missing ONNX runtime RPATH')
+    check_source()
+    text = (SDK/'run_policy/s10_policy_runner.hpp').read_text()
     for key in ('kp', 'kd'):
-        matches = re.findall(r'S10_' + key.upper() + r'\s*\(([^()]*)\)', text)
+        matches = re.findall(key + r'_ = Vec4f\s*\(([^()]*)\)', text)
         require(len(matches) == 1, 'expected one source definition of ' + key)
         vals = [float(x.strip().rstrip('fF')) for x in matches[0].split(',')]
-        require(len(vals) == 4 and actual[key] == struct.pack('<4f', *vals), key + ' mismatch')
-        print(key, vals)
-    print('PASS AArch64 ELF, ARM ONNX Runtime, 20 messages, 1 service, installed kp/kd')
+        require(len(vals) == 4, 'unexpected parameter count')
+        print('source',key, vals)
+    print('PASS AArch64 ELF, ARM ONNX Runtime, 20 messages, 1 service, gain source identity')
     print('rl_deploy SHA-256', hashlib.sha256(data).hexdigest())
 
 

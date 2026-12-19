@@ -10,13 +10,9 @@
  */
 
 #pragma once
-#include <sys/timerfd.h>
-#include <sys/epoll.h>
-#include <thread>
 
 #include "state_base.h"
-class SafeController;
-#include "s10/ros.hpp"
+#include "safe_controller.hpp"
 
 class TimeTool {
 private:
@@ -112,7 +108,7 @@ public:
 
     virtual void Run() {
         run_thread_ = std::thread(&StateMachineBase::RunThread, this);
-        s10::spin(ri_ptr_->get_node());
+        rclcpp::spin(ri_ptr_->get_node());
 
         if (run_thread_.joinable()) 
             run_thread_.join();
@@ -122,7 +118,7 @@ public:
         set_timer.time_init(5);
         startTime = set_timer.get_start_time();
 
-        while (s10::running()) {
+        while (rclcpp::ok()) {
             if (set_timer.time_interrupt()) {
                 ri_ptr_->RefreshRobotData();
 
@@ -137,9 +133,9 @@ public:
 
                 if (next_state_name_ != current_state_name_) {
                     current_controller_->OnExit();
-                    s10::cout << current_controller_->state_name_ << " ------------> ";
+                    std::cout << current_controller_->state_name_ << " ------------> ";
                     current_controller_ = GetStateControllerPtr(next_state_name_);
-                    s10::cout << current_controller_->state_name_ << s10::endl;
+                    std::cout << current_controller_->state_name_ << std::endl;
                     current_controller_->OnEnter();
                     current_state_name_ = next_state_name_;
                 }

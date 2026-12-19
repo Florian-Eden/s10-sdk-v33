@@ -23,7 +23,7 @@ public:
     ControlParameters(RobotName robot_name){
         if(robot_name==RobotName::S10) GenerateS10Parameters();
         else{
-            s10::cerr << "Not Deafult Robot" << s10::endl;
+            std::cerr << "Not Deafult Robot" << std::endl;
             exit(0);
         }
     }

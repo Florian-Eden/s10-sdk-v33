@@ -18,16 +18,7 @@ set(GAMEPAD_SDK_PATH "${THIRD_PARTY}/gamepad")
 include_directories(${GAMEPAD_SDK_PATH}/include)
 file(GLOB_RECURSE GAMEPAD_SDK_SRC "${GAMEPAD_SDK_PATH}/src/*.cpp")
 
-if(_s10_early_interface)
-  cmake_policy(SET CMP0079 NEW)
-  target_sources(interface PRIVATE ${USER_COMMAND_SRC} ${GAMEPAD_SDK_SRC})
-  get_directory_property(_interface_dirs INCLUDE_DIRECTORIES)
-  get_directory_property(_interface_options COMPILE_OPTIONS)
-  set_target_properties(interface PROPERTIES INCLUDE_DIRECTORIES "${_interface_dirs}"
-    COMPILE_OPTIONS "${_interface_options}" COMPILE_FLAGS "-w")
-else()
-  add_library(interface STATIC ${USER_COMMAND_SRC} ${GAMEPAD_SDK_SRC})
-endif()
+add_library(interface STATIC ${USER_COMMAND_SRC} ${GAMEPAD_SDK_SRC})
 target_link_libraries(interface PUBLIC -lpthread -lm -lrt -ldl -lstdc++)
 
 

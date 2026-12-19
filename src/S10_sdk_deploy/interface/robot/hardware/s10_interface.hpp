@@ -16,40 +16,40 @@ protected:
             ++cnt;
             usleep(1000);
 
-            s10::spin_some(this->get_node());
+            rclcpp::spin_some(this->get_node());
             current_joint_pos = this->GetJointPosition();
             for (int i = 0; i < dof_num_; ++i) {
                 if (!data_updated_[i] && current_joint_pos(i) != last_joint_pos(i) &&
-                    !s10::numeric::is_nan(current_joint_pos(i))) {
+                    !std::isnan(current_joint_pos(i))) {
                     data_updated_[i] = true;
-                    s10::cout << "joint " << i << " data updated at " << cnt << " cnt!" << s10::endl;
+                    std::cout << "joint " << i << " data updated at " << cnt << " cnt!" << std::endl;
                 }
             }
             last_joint_pos = current_joint_pos;
 
             if (cnt > 10000) {
                 for (int i = 0; i < dof_num_; ++i) {
-                    s10::cout << i << " :" << data_updated_[i] << s10::endl;
+                    std::cout << i << " :" << data_updated_[i] << std::endl;
                 }
-                s10::cout << "joint data update is not finished\n";
+                std::cout << "joint data update is not finished\n";
             }
         }
         for (int i = 1; i < dof_num_; i += 4) {
-            if (current_joint_pos(i) < -140. / 180. * s10::numeric::pi) {
+            if (current_joint_pos(i) < -140. / 180. * M_PI) {
                 pos_offset_[i] = pos_offset_[i] + 360.;
-                s10::cout << "joint " << i << " offset is changed to " << pos_offset_[i] << "\n";
-            } else if (current_joint_pos(i) > 140. / 180. * s10::numeric::pi) {
+                std::cout << "joint " << i << " offset is changed to " << pos_offset_[i] << "\n";
+            } else if (current_joint_pos(i) > 140. / 180. * M_PI) {
                 pos_offset_[i] = pos_offset_[i] - 360.;
-                s10::cout << "joint " << i << " offset is changed to " << pos_offset_[i] << "\n";
+                std::cout << "joint " << i << " offset is changed to " << pos_offset_[i] << "\n";
             }
         }
         for (int i = 2; i < dof_num_; i += 4) {
-            if (current_joint_pos(i) < -164. / 180. * s10::numeric::pi) {
+            if (current_joint_pos(i) < -164. / 180. * M_PI) {
                 pos_offset_[i] = pos_offset_[i] + 360.;
-                s10::cout << "joint " << i << " offset is changed to " << pos_offset_[i] << "\n";
-            } else if (current_joint_pos(i) > 164. / 180. * s10::numeric::pi) {
+                std::cout << "joint " << i << " offset is changed to " << pos_offset_[i] << "\n";
+            } else if (current_joint_pos(i) > 164. / 180. * M_PI) {
                 pos_offset_[i] = pos_offset_[i] - 360.;
-                s10::cout << "joint " << i << " offset is changed to " << pos_offset_[i] << "\n";
+                std::cout << "joint " << i << " offset is changed to " << pos_offset_[i] << "\n";
             }
         }
         for (int i = 0; i < dof_num_; ++i) {
@@ -80,7 +80,8 @@ public:
         }
     }
 
-    ~S10Interface() override;
+    ~S10Interface() {
+    }
 
     virtual void Start() {
         time_stamp_ = GetTimestampMs();
@@ -99,7 +100,23 @@ public:
      * 
      * Joints with index % 4 == 3 have kp forced to 0 (velocity/torque mode)
      */
-    virtual void SetJointCommand(JointMatrix input);
+    virtual void SetJointCommand(Eigen::Matrix<float, Eigen::Dynamic, 5> input) {
+        auto msg = drdds::msg::JointsDataCmd();
+        for (int i = 0; i < dof_num_; ++i) {
+            msg.data.joints_data[i].position =
+                    (input(i, 1) - joint_config_[i].offset) * joint_config_[i].dir;
+            msg.data.joints_data[i].velocity = input(i, 3) * joint_dir_[i];
+            msg.data.joints_data[i].torque = input(i, 4) * joint_dir_[i];
+            msg.data.joints_data[i].kp = input(i, 0);
+            if (i % 4 == 3) {
+                msg.data.joints_data[i].kp = 0;
+            }
+            msg.data.joints_data[i].kd = input(i, 2);
+            msg.data.joints_data[i].control_word = kIndexMotorControl;
+        }
+        joint_cmd_pub_->publish(msg);
+
+    }
 
 };
 

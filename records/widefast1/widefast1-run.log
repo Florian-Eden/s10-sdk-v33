@@ -1,0 +1,25 @@
+Ubuntu clang version 14.0.0-1ubuntu1.1
+jazzy 16
+cmake version 3.28.3
+Python 3.12.3
+Sat Dec 19 07:42:57 CST 2026 widefast1-full
+Finished <<< drdds [13.7s]
+Finished <<< s10_sdk_deploy [0.20s]
+RESULT 0 14.40125091210939 112.19791 7.770636 454072
+Linked gain function source SHA-256 ccf4436a2dc8a6d70a1ad54fc083fc735976addd0088c11d24a034cf253d37e1
+source kp [80.0, 80.0, 80.0, 0.0]
+source kd [2.0, 2.0, 2.0, 0.8]
+PASS AArch64 ELF, ARM ONNX Runtime, 20 messages, 1 service, gain source identity
+rl_deploy SHA-256 550f45b05b0e936bd2e59643a12e65b57a2816caa7ea08e355f129286f944e11
+PASS widefast1-full AArch64 51 objects 550f45b05b0e936bd2e59643a12e65b57a2816caa7ea08e355f129286f944e11 
+Sat Dec 19 07:43:13 CST 2026 widefast1-inc
+Finished <<< drdds [0.60s]
+Finished <<< s10_sdk_deploy [0.13s]
+RESULT 0 1.185416019987315 1.55985 0.377999 141164
+Linked gain function source SHA-256 80eb5260589dba3aa0d87bca615c608387a749fae71a8bee1d2eaaf14373d83d
+source kp [81.0, 82.0, 83.0, 0.0]
+source kd [2.1, 2.2, 2.3, 0.9]
+PASS AArch64 ELF, ARM ONNX Runtime, 20 messages, 1 service, gain source identity
+rl_deploy SHA-256 8d720196e453a65e8b4e53cc51bd3c3b5ca4bdd362ecfd9f0dd62c16dec27f12
+PASS widefast1-inc AArch64 51 objects 8d720196e453a65e8b4e53cc51bd3c3b5ca4bdd362ecfd9f0dd62c16dec27f12 ['build/drdds/s10/CMakeFiles/s10_main.dir/gains.cpp.o']
+Sat Dec 19 07:43:17 CST 2026

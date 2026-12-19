@@ -1,0 +1,13 @@
+up81 full 620 items and permissions, 24 pyc bodies, 11 dynamic tables verified, non-pyc byte differences vs upstream 0 manifest entry order changes 2
+up81 inc 620 items and permissions, 24 pyc bodies, 11 dynamic tables verified, non-pyc byte differences vs upstream 0 manifest entry order changes 2
+wideprev1 full 620 items and permissions, 24 pyc bodies, 11 dynamic tables verified, non-pyc byte differences vs upstream 9 manifest entry order changes 3
+wideprev1 inc 620 items and permissions, 24 pyc bodies, 11 dynamic tables verified, non-pyc byte differences vs upstream 9 manifest entry order changes 3
+widefast1 full 620 items and permissions, 24 pyc bodies, 11 dynamic tables verified, non-pyc byte differences vs upstream 9 manifest entry order changes 3
+widefast1 inc 620 items and permissions, 24 pyc bodies, 11 dynamic tables verified, non-pyc byte differences vs upstream 9 manifest entry order changes 3
+widefast2 full 620 items and permissions, 24 pyc bodies, 11 dynamic tables verified, non-pyc byte differences vs upstream 9 manifest entry order changes 3
+widefast2 inc 620 items and permissions, 24 pyc bodies, 11 dynamic tables verified, non-pyc byte differences vs upstream 9 manifest entry order changes 3
+wideprev2 full 620 items and permissions, 24 pyc bodies, 11 dynamic tables verified, non-pyc byte differences vs upstream 9 manifest entry order changes 3
+wideprev2 inc 620 items and permissions, 24 pyc bodies, 11 dynamic tables verified, non-pyc byte differences vs upstream 9 manifest entry order changes 3
+up82 full 620 items and permissions, 24 pyc bodies, 11 dynamic tables verified, non-pyc byte differences vs upstream 0 manifest entry order changes 2
+up82 inc 620 items and permissions, 24 pyc bodies, 11 dynamic tables verified, non-pyc byte differences vs upstream 0 manifest entry order changes 2
+PASS 23 extra SOURCES records for existing unmodified Python files, same two full-to-inc changes in every workspace

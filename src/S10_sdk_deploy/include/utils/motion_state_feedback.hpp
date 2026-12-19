@@ -19,9 +19,9 @@ private:
     uint8_t last_state_;
     uint8_t last_gait_;
 
-    types::Vec3f current_vel_;
-    types::Vec3f cmd_vel_;
-    types::Vec3f max_vel_;
+    Vec3f current_vel_;
+    Vec3f cmd_vel_;
+    Vec3f max_vel_;
 
     union{
         struct{
@@ -34,7 +34,7 @@ private:
 public:
     MotionStateFeedback(/* args */){
         memset(this, 0, sizeof(MotionStateFeedback));
-        s10::cout << "Motion State Feedback" << s10::endl;
+        std::cout << "Motion State Feedback" << std::endl;
     }
     ~MotionStateFeedback(){
 

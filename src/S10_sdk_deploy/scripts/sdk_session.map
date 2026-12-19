@@ -1,4 +1,0 @@
-{
-  global: s10_sdk_open; s10_workspace_open; s10_sdk_update; s10_sdk_close;
-  local: *;
-};
